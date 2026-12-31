@@ -20,11 +20,15 @@ namespace DimLayout.Commands
                     List<Conflict> before = s.Scene.Engine.DetectAll(s.Tick);
                     CheckCommand.Report(s, Lang.T("處理前重疊", "处理前重叠", "Overlaps before"), before);
 
-                    SmallStyle.Offer(s);
+                    bool switched = SmallStyle.Offer(s);
                     var ed = new DimEditor(s.Db, s.Scene);
-                    ArrangeCommand.Execute(s, ed);
-                    int n = ed.ShiftLines(AlignPlanner.SnapRows(s.Scene.Movable, s.Set), s.Scene.Engine, s.Tick);
-                    s.Print(Lang.T($"對齊: 相近的排合併, 移動 {n} 個標註。", $"对齐: 相近的排合并, 移动 {n} 个标注。", $"Align: nearby rows merged, {n} dimension(s) moved."));
+                    if (switched) SmallStyle.Respace(s, s.Scene, ed);   // 已包含整理和對齊
+                    else
+                    {
+                        ArrangeCommand.Execute(s, ed);
+                        int n = ed.ShiftLines(AlignPlanner.SnapRows(s.Scene.Movable, s.Set), s.Scene.Engine, s.Tick);
+                        s.Print(Lang.T($"對齊: 相近的排合併, 移動 {n} 個標註。", $"对齐: 相近的排合并, 移动 {n} 个标注。", $"Align: nearby rows merged, {n} dimension(s) moved."));
+                    }
                     r = AvoidCommand.Execute(s, ed);
 
                     CheckCommand.Report(s, Lang.T("處理後重疊", "处理后重叠", "Overlaps after"), r.Remaining);

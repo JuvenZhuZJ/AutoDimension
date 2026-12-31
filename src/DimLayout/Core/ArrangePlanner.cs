@@ -49,8 +49,9 @@ namespace DimLayout.Core
         }
 
         /// <param name="onlyBad">只處理有重疊或文字已遠離標註線的組, 而且標註線只外移不內移(避讓用)。</param>
+        /// <param name="noWorse">重新排距用: 處理所有組, 標註線可以內移, 但某組的重疊會變多時該組不動。</param>
         public static ArrangeResult Plan(IEnumerable<DimModel> dims, OverlapEngine engine, LayoutSettings s,
-                                         Action checkCancel = null, bool onlyBad = false)
+                                         Action checkCancel = null, bool onlyBad = false, bool noWorse = false)
         {
             HashSet<int> bad = null;
             if (onlyBad)
@@ -66,13 +67,13 @@ namespace DimLayout.Core
                 foreach (List<DimModel> c in Clusters(g, u, n, s))
                 {
                     checkCancel?.Invoke();
-                    if (!onlyBad) { PlanCluster(c, u, n, engine, s, res, false); continue; }
+                    if (!onlyBad && !noWorse) { PlanCluster(c, u, n, engine, s, res, false); continue; }
 
-                    bool unclear = Cramped(c, u, n) || c.Any(d => RowText.Strayed(RowText.Measure(d, u, n)));
-                    if (!unclear && !c.Any(d => bad.Contains(d.Index))) continue;
+                    bool unclear = !onlyBad || Cramped(c, u, n) || c.Any(d => RowText.Strayed(RowText.Measure(d, u, n)));
+                    if (onlyBad && !unclear && !c.Any(d => bad.Contains(d.Index))) continue;
                     var part = new ArrangeResult();
-                    PlanCluster(c, u, n, engine, s, part, true);
-                    // 先在索引中試放: 重疊沒有減少(原本就難以辨認的組: 反而增加)時不採用
+                    PlanCluster(c, u, n, engine, s, part, onlyBad);
+                    // 先在索引中試放: 重疊沒有減少(原本就難以辨認的組和重新排距時: 反而增加)時不採用
                     int before = CountConflicts(c, engine);
                     foreach (var (i, m) in part.Moves) engine.Replace(engine.Scene.Dims[i].Simulate(m));
                     int after = CountConflicts(c, engine);

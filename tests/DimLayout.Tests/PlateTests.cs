@@ -123,6 +123,47 @@ namespace DimLayout.Tests
             Assert.Empty(ArrangePlanner.Plan(s.Dims, e, set, onlyBad: true).Moves);
         }
 
+        /// <summary>換成較小文字後重新排距: 各排向圖形靠近, 不產生重疊, 文字仍在自己的標註線旁。</summary>
+        [Theory]
+        [InlineData(0.6)] [InlineData(0.4)]
+        public void Respace_PullsRowsInForSmallerText(double k)
+        {
+            Scene s = Tight(1.95); var set = new LayoutSettings();
+            AvoidSolver.RunAll(new OverlapEngine(s), set, new FakeApplier());
+            double Dist(DimModel d) => (d.LinePt - d.P1).Dot(d.Outward);
+            double[] was = s.Dims.Select(Dist).ToArray();
+            for (int i = 0; i < s.Dims.Count; i++)      // 樣式變小, 標註線位置不變
+            {
+                DimModel d = s.Dims[i].Simulate(new Move(0, 0, 0, TextMode.Keep));
+                V2 mid = d.LinePt + d.Dir * ((d.Text.C - d.LinePt).Dot(d.Dir));
+                d.Text = new Obb(mid + (d.Text.C - mid) * k, d.Text.U, d.Text.HW * k, d.Text.HH * k);
+                d.TextHeight *= k; d.Scale *= k; s.Dims[i] = d;
+            }
+            var e = new OverlapEngine(s);
+            ArrangePlanner.Execute(ArrangePlanner.Plan(s.Dims.ToList(), e, set, noWorse: true), e, new FakeApplier());
+            Assert.Equal(0, AvoidSolver.RunAll(e, set, new FakeApplier()).After);
+            for (int i = 0; i < was.Length; i++)
+            {
+                Assert.InRange(Dist(s.Dims[i]), 2 * H * k, was[i] * (k + 0.15));
+                Assert.InRange(Math.Abs((s.Dims[i].Text.C - s.Dims[i].LinePt).Dot(s.Dims[i].Dir.Perp)) - s.Dims[i].Text.HH, 0, H * k);
+            }
+            Assert.Empty(ArrangePlanner.Plan(s.Dims.ToList(), e, set, noWorse: true).Moves);
+        }
+
+        [Fact]
+        public void Respace_NeverAddsOverlaps()
+        {
+            for (int seed = 0; seed < 40; seed++)
+            {
+                var rnd = new Random(seed); Scene s = Tight(1.95);
+                AvoidSolver.RunAll(new OverlapEngine(s), new LayoutSettings(), new FakeApplier());
+                for (int i = 0; i < 12; i++) { double x = rnd.NextDouble() * 40 - 12, y = rnd.NextDouble() * 34 - 12; T.Line(s, x, y, x + 3, y + 1); }
+                var e = new OverlapEngine(s); int before = e.DetectAll().Count;
+                ArrangePlanner.Execute(ArrangePlanner.Plan(s.Dims.ToList(), e, new LayoutSettings { FirstRow = 4, RowSpacing = 3 }, noWorse: true), e, new FakeApplier());
+                Assert.True(e.DetectAll().Count <= before);
+            }
+        }
+
         /// <summary>只選一部分標註時, 整組外移不得讓重疊變多; 沒有問題的標註不動。</summary>
         [Fact]
         public void RunAll_NeverWorseWithPartialSelection()

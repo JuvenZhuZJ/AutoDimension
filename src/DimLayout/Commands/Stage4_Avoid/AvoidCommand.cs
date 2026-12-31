@@ -19,8 +19,9 @@ namespace DimLayout.Commands
                 s =>
                 {
                     int before = s.Scene.Engine.DetectAll(s.Tick).Count;
-                    SmallStyle.Offer(s);
+                    bool switched = SmallStyle.Offer(s);
                     var ed = new DimEditor(s.Db, s.Scene);
+                    if (switched) SmallStyle.Respace(s, s.Scene, ed);
                     r = Execute(s, ed);
                     r.Before = before;
                     s.Print(Lang.T($"重疊: 處理前 {r.Before} 處, 處理後 {r.After} 處。", $"重叠: 处理前 {r.Before} 处, 处理后 {r.After} 处。", $"Overlaps: {r.Before} before, {r.After} after."));

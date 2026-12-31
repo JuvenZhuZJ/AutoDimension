@@ -14,8 +14,8 @@ namespace DimLayout.Commands
         private readonly NumericUpDown _gap, _first, _row, _max, _iter, _scale;
         private readonly TextBox _layers = new TextBox { Dock = DockStyle.Fill };
         private readonly CheckedListBox _list = new CheckedListBox { Dock = DockStyle.Fill, CheckOnClick = true, IntegralHeight = false };
-        private readonly CheckBox _auto = new CheckBox { Text = Lang.T("啟動時自動檢查並安裝更新(每天一次), 更新來源:", "启动时自动检查并安装更新(每天一次), 更新來源:", "Check for and install updates at startup (once a day), source:"), AutoSize = true };
-        private readonly TextBox _source = new TextBox { Dock = DockStyle.Fill };
+        private readonly CheckBox _auto = new CheckBox { Text = Lang.T("啟動時自動檢查並安裝更新(每天一次)", "启动时自动检查并安装更新(每天一次)", "Check for and install updates at startup (once a day)"), AutoSize = true };
+        private readonly string _source;    // 更新來源不在視窗中顯示, 儲存時原樣寫回
         private readonly ComboBox _lang = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
         private static readonly string[] Codes = { Lang.Auto, Lang.Hant, Lang.Hans, Lang.En };
         private readonly ComboBox _watch = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
@@ -66,8 +66,7 @@ namespace DimLayout.Commands
             _list.ItemCheck += (o, e) => { if (!_syncing && IsHandleCreated) BeginInvoke((Action)SyncText); };
 
             Wide(t, _auto, SizeType.AutoSize, 0);
-            Wide(t, _source, SizeType.AutoSize, 0);
-            _auto.Checked = s.AutoUpdate; _source.Text = s.UpdateSource;
+            _auto.Checked = s.AutoUpdate; _source = s.UpdateSource;
 
             var bar = new FlowLayoutPanel { FlowDirection = FlowDirection.RightToLeft, Dock = DockStyle.Fill, AutoSize = true };
             var ok = new Button { Text = Lang.T("確定", "确定", "OK"), AutoSize = true };
@@ -116,7 +115,7 @@ namespace DimLayout.Commands
             Put(_gap, s.TextGap); Put(_first, s.FirstRow); Put(_row, s.RowSpacing);
             Put(_max, s.MaxMove); Put(_iter, s.MaxIterations); Put(_scale, s.ScaleOverride);
             _layers.Text = s.ObstacleLayers; PutLang(s);
-            _auto.Checked = s.AutoUpdate; _source.Text = s.UpdateSource;
+            _auto.Checked = s.AutoUpdate;
         }
 
         private void SyncList()
@@ -141,7 +140,7 @@ namespace DimLayout.Commands
                 MaxMove = (double)_max.Value, MaxIterations = (int)_iter.Value, ScaleOverride = (double)_scale.Value,
                 ObstacleLayers = _layers.Text.Trim(),
                 SmallStyle = _small.SelectedIndex > 0 ? (string)_small.SelectedItem : "",
-                Language = Codes[_lang.SelectedIndex], AutoLayout = (AutoLayoutMode)_watch.SelectedIndex, AutoUpdate = _auto.Checked, UpdateSource = _source.Text.Trim()
+                Language = Codes[_lang.SelectedIndex], AutoLayout = (AutoLayoutMode)_watch.SelectedIndex, AutoUpdate = _auto.Checked, UpdateSource = _source
             };
             string err = s.Validate();
             if (err != null) { MessageBox.Show(this, err, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }

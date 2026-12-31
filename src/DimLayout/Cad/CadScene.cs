@@ -19,8 +19,9 @@ namespace DimLayout.Cad
 
         /// <param name="selection">選中的標註; null 表示目前空間的全部標註。</param>
         /// <param name="focus">可選: 讀完標註後呼叫, 可縮小處理對象, 並返回需要讀取障礙物的範圍。</param>
+        /// <param name="spaceId">要讀取的空間; 預設為目前空間。</param>
         public static CadScene Build(Transaction tr, Database db, ICollection<ObjectId> selection, LayoutSettings set, Action tick,
-                                     Func<CadScene, Box> focus = null)
+                                     Func<CadScene, Box> focus = null, ObjectId? spaceId = null)
         {
             var cs = new CadScene { Reader = new DimReader(db, set) };
             var layers = new Dictionary<ObjectId, (bool hidden, bool locked, bool obstacle)>();
@@ -35,7 +36,7 @@ namespace DimLayout.Cad
             var picked = selection == null ? null : new HashSet<ObjectId>(selection);
             var rest = new List<Entity>();
 
-            var space = (BlockTableRecord)tr.GetObject(db.CurrentSpaceId, OpenMode.ForRead);
+            var space = (BlockTableRecord)tr.GetObject(spaceId ?? db.CurrentSpaceId, OpenMode.ForRead);
             foreach (ObjectId id in space)
             {
                 tick();

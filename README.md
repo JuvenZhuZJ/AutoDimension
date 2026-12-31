@@ -80,6 +80,8 @@ src/DimLayout/Commands   按五個階段分目錄的命令
 
 一張圖面只用一個樣式, 所以要麼全部切換, 要麼都不切換。只要有一個標註不能換(在鎖定圖層上, 或新樣式會改變顯示的數值、單位、精度), 或放不下的文字沒有變小, 就全部保持原樣並列出原因。圖面中已有一部分標註使用該樣式時, 也會詢問是否把其餘的一併切換。
 
+切換後, 整張圖面的標註按較小的文字重新排距, 各排可以向圖形靠近; 沒有選中的和手動擺放過的標註也會重排。重排會使重疊變多的組保持不動。沒有切換時, 兩個命令只處理選中的標註, 與之前相同。
+
 圖塊定義內的標註不切換, 只報告數量。圖面中沒有該樣式或未選擇時只提示, 不改大小。自動重排(`DLWATCH`)不詢問也不切換。
 
 ### 整理規則
@@ -159,7 +161,7 @@ C:\Users\使用者名稱\AppData\Roaming\Autodesk\ApplicationPlugins\DimLayout.b
 
 - 啟動 AutoCAD 時在背景檢查 GitHub Releases, 成功檢查後 24 小時內不再檢查; 也可隨時按功能區的「更新」按鈕(即 `DLUPDATE`), 完成後會彈出結果。
 - 新版本裝進 bundle 內單獨的版本目錄, **重新啟動 AutoCAD 後生效**。下載或驗證失敗時繼續用舊版本。
-- 可在 `DLSET` 關閉自動更新, 或把更新來源改成共享資料夾, 如 `\\server\share\DimLayout\update.xml`。
+- 可在 `DLSET` 關閉自動更新。更新來源不在設定視窗中顯示; 要改成共享資料夾, 編輯 `settings.xml` 中的 `UpdateSource`, 如 `\\server\share\DimLayout\update.xml`。
 - 用 `NETLOAD` 手動載入時只提示有新版本, 不會安裝。
 - 新版本有問題時: 關閉 AutoCAD, 在 bundle 資料夾中用 `PackageContents.xml.bak` 覆蓋 `PackageContents.xml`, 退回上一版; 並在 `DLSET` 中關閉自動更新, 否則會再次升級。
 
