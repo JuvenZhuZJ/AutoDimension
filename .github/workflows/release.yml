@@ -1,7 +1,14 @@
 # 推送分支: 在 Windows 上測試、編譯、試裝, 不發布任何東西。
-# 推送 v1.2.3 形式的標籤: 另外發布到 Releases, 已安裝的外掛即可自動更新。
-name: build
+# 在 Actions 頁面手動按 Run workflow, 或推送 v1.2.3 形式的標籤: 另外發布到 Releases, 已安裝的外掛即可自動更新。
+name: Publish DimLayout
+run-name: ${{ github.event_name == 'workflow_dispatch' && 'Publish release' || 'Build check (nothing published)' }}
 on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "Approved commit (already filled in, do not change)"
+        required: true
+        default: "29a287406cd9dd35fd634b6796aa35a6d33f103e"   # 1.2.3; 每個新版本核准後更新這一行
   push:
     branches: ["**"]
     tags: ["v*"]
@@ -15,6 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.commit || github.sha }}
           persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
@@ -39,12 +47,18 @@ jobs:
           if (Test-Path $b) { throw "uninstall left files" }
           "installer OK"
       - name: 核對標籤與版本號, 然後發布
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ inputs.commit }}
         run: |
           $v = ([xml](Get-Content dist/update.xml)).update.version
-          if ("v$v" -ne $env:GITHUB_REF_NAME) { throw "標籤 $env:GITHUB_REF_NAME 與 Directory.Build.props 中的版本 $v 不一致" }
-          gh release create $env:GITHUB_REF_NAME dist/update.xml "dist/DimLayout-$v.zip" "dist/DimLayout-Setup-$v.exe" dist/DimLayout-bundle.zip --title "DimLayout $v" --generate-notes
+          $head = git rev-parse HEAD
+          if ($env:GITHUB_EVENT_NAME -eq "workflow_dispatch") {
+            # 必須是完整的提交編號, 確保發布的正是核准過的內容
+            if ($env:COMMIT -cne $head) { throw "Not a full commit id, or not the checked-out commit: $env:COMMIT" }
+          } elseif ("v$v" -ne $env:GITHUB_REF_NAME) { throw "標籤 $env:GITHUB_REF_NAME 與 Directory.Build.props 中的版本 $v 不一致" }
+          gh release create "v$v" dist/update.xml "dist/DimLayout-$v.zip" "dist/DimLayout-Setup-$v.exe" dist/DimLayout-bundle.zip --target $head --latest --title "DimLayout $v" --generate-notes
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          "Published DimLayout $v from $head" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
