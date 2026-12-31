@@ -123,7 +123,7 @@ namespace DimLayout.Cad
 
         // ---------------- 更換樣式 ----------------
         /// <summary>
-        /// 把給定的標註全部換成同一個樣式。任何一個不能換(圖層鎖定、顯示的數值會改變等), 或放不下的文字沒有變小時, 全部還原,
+        /// 把給定的標註全部換成同一個樣式。任何一個不能換(顯示的數值會改變等), 或放不下的文字沒有變小時, 全部還原,
         /// 因為一張圖面只應有一個樣式。返回不能換的原因和數量, 空表示全部成功。
         /// </summary>
         public static SortedDictionary<string, int> SwitchAll(Session s, IEnumerable<ObjectId> dims, ICollection<int> tooBig, ObjectId style)
@@ -138,10 +138,8 @@ namespace DimLayout.Cad
                     s.Tick();
                     try
                     {
-                        var d = (Dimension)tr.GetObject(id, OpenMode.ForRead);
-                        if (((LayerTableRecord)tr.GetObject(d.LayerId, OpenMode.ForRead)).IsLocked)
-                        { Fail(Lang.T("在鎖定圖層上", "在锁定图层上", "on a locked layer")); continue; }
-                        d.UpgradeOpen();
+                        // 鎖定圖層上的也一併更換(使用者已同意), 圖層保持鎖定
+                        var d = (Dimension)tr.GetObject(id, OpenMode.ForWrite, false, true);
                         var inv = new Invariant(d);
                         string shown = d.FormatMeasurement(d.Measurement, d.DimensionText);
                         SetStyle(d, style, rec);
@@ -171,7 +169,7 @@ namespace DimLayout.Cad
             {
                 try
                 {
-                    var d = (Dimension)tr.GetObject(id, OpenMode.ForWrite);
+                    var d = (Dimension)tr.GetObject(id, OpenMode.ForWrite, false, true);    // 是否處理鎖定圖層由呼叫者決定
                     var inv = new Invariant(d);
                     string shown = d.FormatMeasurement(d.Measurement, d.DimensionText);
                     d.TextStyleId = textStyle;
@@ -203,7 +201,7 @@ namespace DimLayout.Cad
             _nested = _db.TransactionManager.StartTransaction();
             try
             {
-                var d = (Dimension)_nested.GetObject(_scene.Ids[index], OpenMode.ForWrite);
+                var d = (Dimension)_nested.GetObject(_scene.Ids[index], OpenMode.ForWrite, false, true);     // 鎖定圖層上的標註平時 Movable 為 false, 不會到這裡
                 var inv = new Invariant(d);
                 change(d);
                 d.RecomputeDimensionBlock(true);

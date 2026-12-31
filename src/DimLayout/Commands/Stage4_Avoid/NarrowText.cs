@@ -13,7 +13,7 @@ namespace DimLayout.Commands
     internal static class NarrowText
     {
         /// <summary>返回 true 表示字寬有變化, 呼叫者需要重新讀取場景。</summary>
-        public static bool Apply(Session s)
+        public static bool Apply(Session s, bool lockedToo = false)
         {
             var dims = new List<(ObjectId id, string style, int now)>(); var models = new List<(DimModel, int)>();
             var layers = new Dictionary<ObjectId, bool>(); var reader = new DimReader(s.Db, s.Set);
@@ -25,7 +25,7 @@ namespace DimLayout.Commands
                     layers[d.LayerId] = isLocked = ((LayerTableRecord)s.Tr.GetObject(d.LayerId, OpenMode.ForRead)).IsLocked;
                 string name = ((TextStyleTableRecord)s.Tr.GetObject(d.TextStyleId, OpenMode.ForRead)).Name;
                 TextFit.BaseStyle(name, out int now);
-                if (isLocked) { locked++; continue; }
+                if (isLocked && !lockedToo) { locked++; continue; }
                 dims.Add((id, name, now));
                 if (!s.Set.NarrowText) continue;
                 try { DimModel m = reader.Read(s.Tr, d, 0); if (m != null) models.Add((m, now)); }

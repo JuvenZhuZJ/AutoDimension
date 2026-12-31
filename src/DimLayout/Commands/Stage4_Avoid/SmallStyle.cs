@@ -57,12 +57,15 @@ namespace DimLayout.Commands
             SwitchReason why = TextFit.Reason(big.Count, small, rest.Count);
             if (why == SwitchReason.None) return false;
 
+            int locked = rest.Count(id => ((LayerTableRecord)s.Tr.GetObject(((Dimension)s.Tr.GetObject(id, OpenMode.ForRead)).LayerId, OpenMode.ForRead)).IsLocked);
+            string lockedNote = locked == 0 ? "" : Lang.T($"\n其中 {locked} 個在鎖定圖層上, 也會更換和移動; 圖層保持鎖定。", $"\n其中 {locked} 个在锁定图层上, 也会更换和移动; 图层保持锁定。",
+                $"\n{locked} of them are on locked layers. They will be switched and moved too; the layers stay locked.");
             string ask = (why == SwitchReason.TooBig
                     ? Lang.T($"有 {big.Count} 個標註的文字比可用空間大。", $"有 {big.Count} 个标注的文字比可用空间大。", $"The text of {big.Count} dimension(s) is too big for its space.")
                     : Lang.T($"此圖面有 {small} 個標註使用樣式「{name}」, 另有 {rest.Count} 個使用其他樣式。", $"此图纸有 {small} 个标注使用样式“{name}”, 另有 {rest.Count} 个使用其他样式。", $"{small} dimension(s) in this drawing use the style \"{name}\" and {rest.Count} use another style."))
-                + Lang.T($"\n要把整張圖面的標註都換成「{name}」嗎? 共 {rest.Count} 個, 包括沒有選中的和其他配置中的。\n所有標註會重新排距, 手動擺放過的也會移動。\n\n選「否」會按目前大小排版。",
-                    $"\n要把整张图纸的标注都换成“{name}”吗? 共 {rest.Count} 个, 包括没有选中的和其他布局中的。\n所有标注会重新排距, 手动摆放过的也会移动。\n\n选“否”会按当前大小排版。",
-                    $"\nSwitch every dimension in the drawing to \"{name}\"? That changes {rest.Count} dimension(s), including ones you didn't select and ones on other layouts.\nThey are then re-spaced, which also moves dimensions you placed by hand.\n\nChoose No to keep the current sizes.");
+                + Lang.T($"\n要把整張圖面的標註都換成「{name}」嗎? 共 {rest.Count} 個, 包括沒有選中的和其他配置中的。\n所有標註會重新排距, 手動擺放過的也會移動。{lockedNote}\n\n選「否」會按目前大小排版。",
+                    $"\n要把整张图纸的标注都换成“{name}”吗? 共 {rest.Count} 个, 包括没有选中的和其他布局中的。\n所有标注会重新排距, 手动摆放过的也会移动。{lockedNote}\n\n选“否”会按当前大小排版。",
+                    $"\nSwitch every dimension in the drawing to \"{name}\"? That changes {rest.Count} dimension(s), including ones you didn't select and ones on other layouts.\nThey are then re-spaced, which also moves dimensions you placed by hand.{lockedNote}\n\nChoose No to keep the current sizes.");
             DialogResult a = MessageBox.Show(ask, "DimLayout", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
             if (a == DialogResult.Cancel) throw new OperationCanceledException();
             if (a != DialogResult.Yes) { s.Print(Lang.T("未更換標註樣式。", "未更换标注样式。", "Dimension style not changed.")); return false; }
@@ -83,12 +86,12 @@ namespace DimLayout.Commands
             if (inBlocks > 0) s.Print(Lang.T($"  圖塊定義內另有 {inBlocks} 個標註使用其他樣式, 沒有更換。", $"  图块定义内另有 {inBlocks} 个标注使用其他样式, 没有更换。", $"  {inBlocks} dimension(s) inside block definitions use another style and were not changed."));
 
             // 文字變小後整張圖面重新排距, 包括沒有選中的標註
-            NarrowText.Apply(s);        // 按新的字高重新決定字寬
+            NarrowText.Apply(s, lockedToo: true);        // 按新的字高重新決定字寬
             s.Selection = null;
             foreach (ObjectId space in rest.Select(id => ((Dimension)s.Tr.GetObject(id, OpenMode.ForRead)).OwnerId).Distinct().ToList())
             {
                 if (space == s.Db.CurrentSpaceId) continue;
-                CadScene scene = CadScene.Build(s.Tr, s.Db, null, s.Set, s.Tick, null, space);
+                CadScene scene = CadScene.Build(s.Tr, s.Db, null, s.Set, s.Tick, null, space, lockedToo: true);
                 var ed = new DimEditor(s.Db, scene);
                 Respace(s, scene, ed);
                 AvoidResult r = AvoidSolver.RunAll(scene.Engine, s.Set, ed, s.Tick);
@@ -96,7 +99,7 @@ namespace DimLayout.Commands
                 s.Print(Lang.T($"配置「{layout.LayoutName}」已重新排距, 剩餘重疊 {r.After} 處。", $"布局“{layout.LayoutName}”已重新排距, 剩余重叠 {r.After} 处。", $"Layout \"{layout.LayoutName}\" re-spaced; {r.After} overlap(s) left."));
                 s.PrintFailures(ed);
             }
-            s.Scene = CadScene.Build(s.Tr, s.Db, null, s.Set, s.Tick);
+            s.Scene = CadScene.Build(s.Tr, s.Db, null, s.Set, s.Tick, lockedToo: true);
             return true;
         }
 

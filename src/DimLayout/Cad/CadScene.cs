@@ -20,8 +20,9 @@ namespace DimLayout.Cad
         /// <param name="selection">選中的標註; null 表示目前空間的全部標註。</param>
         /// <param name="focus">可選: 讀完標註後呼叫, 可縮小處理對象, 並返回需要讀取障礙物的範圍。</param>
         /// <param name="spaceId">要讀取的空間; 預設為目前空間。</param>
+        /// <param name="lockedToo">鎖定圖層上的標註也允許修改(只在使用者同意更換整張圖面的樣式之後使用)。</param>
         public static CadScene Build(Transaction tr, Database db, ICollection<ObjectId> selection, LayoutSettings set, Action tick,
-                                     Func<CadScene, Box> focus = null, ObjectId? spaceId = null)
+                                     Func<CadScene, Box> focus = null, ObjectId? spaceId = null, bool lockedToo = false)
         {
             var cs = new CadScene { Reader = new DimReader(db, set) };
             var layers = new Dictionary<ObjectId, (bool hidden, bool locked, bool obstacle)>();
@@ -54,7 +55,7 @@ namespace DimLayout.Cad
                     if (m == null) { if (isPicked) cs.Unreadable++; continue; }
                     if (isPicked)
                     {
-                        if (lay.locked) cs.Locked++;                    // 鎖定圖層: 不修改, 仍作為障礙物
+                        if (lay.locked && !lockedToo) cs.Locked++;                    // 鎖定圖層: 不修改, 仍作為障礙物
                         else if (!DimReader.IsSupported(d)) cs.Unsupported++;
                         else { m.Target = true; m.Movable = m.Kind != DimKind.Other; }
                     }
