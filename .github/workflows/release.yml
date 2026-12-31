@@ -8,7 +8,7 @@ on:
       commit:
         description: "Approved commit (already filled in, do not change)"
         required: true
-        default: "29a287406cd9dd35fd634b6796aa35a6d33f103e"   # 1.2.3; 每個新版本核准後更新這一行
+        default: "8a0856bd4ca6b7e57dc82213eca721e715419595"   # 1.2.3; 每個新版本核准後更新這一行
   push:
     branches: ["**"]
     tags: ["v*"]
