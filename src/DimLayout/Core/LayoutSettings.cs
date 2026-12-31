@@ -36,6 +36,20 @@ namespace DimLayout.Core
             return null;
         }
 
+        private const double NominalText = 2.5, MinText = 1.5, MaxText = 5;
+
+        /// <summary>
+        /// 圖面毫米換算成圖形單位的比例。預設取標註比例; 但按它換算後字高不像正常的圖面字高時
+        /// (英制圖面, 或 DIMSCALE=1 而直接把字高設得很大), 改為以字高相當於 2.5 mm 推算,
+        /// 否則間距和搜尋距離會遠小於文字, 什麼也避不開。
+        /// </summary>
+        public double ScaleFor(double dimScale, double textHeight)
+        {
+            if (ScaleOverride > 0) return ScaleOverride;
+            double paper = textHeight / dimScale;
+            return paper >= MinText && paper <= MaxText ? dimScale : textHeight / NominalText;
+        }
+
         /// <summary>圖層是否參與避讓。</summary>
         public bool LayerMatches(string layer)
         {

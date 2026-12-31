@@ -24,11 +24,7 @@ namespace DimLayout.Cad
             }
         }
 
-        public double ScaleOf(Dimension d)
-        {
-            if (_set.ScaleOverride > 0) return _set.ScaleOverride;
-            return d.Dimscale > 1e-9 ? d.Dimscale : _annoFactor;
-        }
+        private double DimScaleOf(Dimension d) => d.Dimscale > 1e-9 ? d.Dimscale : _annoFactor;
 
         public static bool IsSupported(Dimension d) =>
             d is RotatedDimension || d is AlignedDimension || d is LineAngularDimension2 || d is Point3AngularDimension
@@ -38,8 +34,9 @@ namespace DimLayout.Cad
         public DimModel Read(Transaction tr, Dimension d, int index)
         {
             if (d.DimBlockId.IsNull || Math.Abs(d.Normal.Z) < 0.9999) return null;
-            var m = new DimModel { Index = index, Label = Lang.T("標註[", "标注[", "DIM[") + d.Handle + "]", Scale = ScaleOf(d) };
-            m.TextHeight = Math.Max(1e-6, d.Dimtxt * m.Scale);
+            double dimScale = DimScaleOf(d);
+            var m = new DimModel { Index = index, Label = Lang.T("標註[", "标注[", "DIM[") + d.Handle + "]" };
+            m.TextHeight = Math.Max(1e-6, d.Dimtxt * dimScale);
 
             // 圖塊內座標為 WCS; 被複製的標註可能共用圖塊並帶有 DimBlockPosition 偏移
             Vector3d shift = d.DimBlockPosition.GetAsVector();
@@ -64,6 +61,8 @@ namespace DimLayout.Cad
                 // 箭頭(Solid 或塊參照)、定義點不參與判斷
             }
 
+            m.Scale = _set.ScaleFor(dimScale, m.TextHeight);
+
             V2 off = BlockOffset(d, m, new V2(shift.X, shift.Y));
             if (off.Length > 0)
             {
@@ -73,7 +72,7 @@ namespace DimLayout.Cad
             // DIMGAP 為負時文字帶邊框, 邊框線不是標註線
             if (m.HasText && d.Dimgap < 0)
             {
-                Obb frame = m.Text.Inflate(2.2 * -d.Dimgap * m.Scale + 0.1 * m.TextHeight);
+                Obb frame = m.Text.Inflate(2.2 * -d.Dimgap * dimScale + 0.1 * m.TextHeight);
                 lines.RemoveAll(s => Inside(frame, s.A) && Inside(frame, s.B));
             }
             Classify(d, m, lines, arcs, off);

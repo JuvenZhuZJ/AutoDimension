@@ -26,7 +26,8 @@ namespace DimLayout.Core
     }
 
     /// <summary>
-    /// 貪心避讓。每接受一次移動, 該標註的重疊集合必然是原集合的真子集, 所以總重疊數嚴格遞減, 必定收斂。
+    /// 貪心避讓。先只接受能完全消除重疊的位置; 都找不到時, 再接受能減少重疊的位置(密集處常需要逐步讓開)。
+    /// 每接受一次移動, 該標註的重疊集合必然是原集合的真子集, 所以總重疊數嚴格遞減, 必定收斂。
     /// </summary>
     public sealed class AvoidSolver
     {
@@ -40,6 +41,7 @@ namespace DimLayout.Core
         private readonly Action _cancel;
         private readonly DimModel[] _orig;
         private readonly Move[] _cur;
+        private bool _partial;      // 目前是否接受只減少一部分重疊的位置
 
         public AvoidSolver(OverlapEngine engine, LayoutSettings settings, IMoveApplier applier, Action checkCancel = null)
         {
@@ -69,7 +71,9 @@ namespace DimLayout.Core
                     _cancel();
                     if (TrySolve(it.dim, res)) moved++;
                 }
-                if (moved == 0) break; // 沒有任何進展, 繼續迭代結果也不會變
+                // 完全消除已無進展時改為接受部分改善; 部分改善也沒有進展時, 繼續迭代結果不會變
+                if (moved == 0 && _partial) break;
+                _partial = moved == 0;
             }
             res.Remaining = _engine.DetectAll(_cancel);
             res.After = res.Remaining.Count;
@@ -87,7 +91,8 @@ namespace DimLayout.Core
         {
             DimModel now = _engine.Scene.Dims[i];
             HashSet<Conflict> cur = True(now);  // 其他標註可能已移開, 重新計算
-            if (cur.Count == 0) return false;
+            // 只有一處重疊時, 部分改善等同完全消除, 前面已經試過
+            if (cur.Count == 0 || (_partial && cur.Count == 1)) return false;
             bool ownText = cur.Any(c => c.InvolvesTextOf(i));
             var near = new HashSet<Conflict>();
             _engine.Collect(now, _set.TextGap * now.Scale, near);
@@ -122,13 +127,14 @@ namespace DimLayout.Core
         /// <summary>
         /// 候選位置是否合格:
         /// 不出現任何原來沒有的重疊; 移動文字時自己文字的重疊必須全部消除; 外移標註線時必須全部消除。
+        /// _partial 時放寬為: 剩餘重疊必須是原有重疊的真子集。
         /// checkGap 時還要求不新增"間隙不足"。
         /// </summary>
         private bool Ok(DimModel g, int i, Strategy st, HashSet<Conflict> cur, HashSet<Conflict> near, bool checkGap)
         {
-            bool May(Conflict c) => st != Strategy.OffsetLine && !c.InvolvesTextOf(i) && cur.Contains(c);
+            bool May(Conflict c) => cur.Contains(c) && (_partial || (st != Strategy.OffsetLine && !c.InvolvesTextOf(i)));
             var buf = new HashSet<Conflict>();
-            if (!_engine.Collect(g, null, buf, May)) return false;
+            if (!_engine.Collect(g, null, buf, May) || buf.Count >= cur.Count) return false;
             return !checkGap || _engine.Collect(g, _set.TextGap * g.Scale, buf,
                                                 c => May(c) || (near.Contains(c) && !cur.Contains(c)));
         }

@@ -28,11 +28,28 @@ namespace DimLayout.Commands
 
         internal static AvoidResult Execute(Session s, DimEditor ed)
         {
+            PrintLimits(s);
             AvoidResult r = new AvoidSolver(s.Scene.Engine, s.Set, ed, s.Tick).Run();
             int N(Strategy k) => r.Used.TryGetValue(k, out int v) ? v : 0;
             s.Print(Lang.T($"避讓: 移動 {r.Moved.Count} 個標註, 迭代 {r.Iterations} 輪 (沿線移動 {N(Strategy.SlideText)}, 換側 {N(Strategy.FlipSide)}, ", $"避让: 移动 {r.Moved.Count} 个标注, 迭代 {r.Iterations} 轮 (沿线移动 {N(Strategy.SlideText)}, 换侧 {N(Strategy.FlipSide)}, ", $"Avoid: {r.Moved.Count} dimension(s) moved in {r.Iterations} iteration(s) (slid along line {N(Strategy.SlideText)}, flipped side {N(Strategy.FlipSide)}, ")
                 + Lang.T($"標註線外移 {N(Strategy.OffsetLine)}, 加引線 {N(Strategy.Leader)}; 試放後放棄 {r.Rejected} 次)", $"标注线外移 {N(Strategy.OffsetLine)}, 加引线 {N(Strategy.Leader)}; 试放后放弃 {r.Rejected} 次)", $"line moved out {N(Strategy.OffsetLine)}, leader added {N(Strategy.Leader)}; {r.Rejected} trial(s) rejected)"));
             return r;
+        }
+
+        /// <summary>列出實際使用的距離(圖形單位)。設定與字高不相稱時, 避讓幾乎不可能成功, 因此明確提醒。</summary>
+        private static void PrintLimits(Session s)
+        {
+            List<DimModel> dims = s.Scene.Movable.Where(d => d.HasText).OrderBy(d => d.TextHeight).ToList();
+            if (dims.Count == 0) return;
+            DimModel m = dims[dims.Count / 2];
+            string F(double mm) => (mm * m.Scale).ToString("0.###");
+            s.Print(Lang.T($"使用的距離(圖形單位): 字高 {m.TextHeight:0.###}, 文字間隙 {F(s.Set.TextGap)}, 首排 {F(s.Set.FirstRow)}, 排距 {F(s.Set.RowSpacing)}, 最大移動 {F(s.Set.MaxMove)}。",
+                $"使用的距离(图形单位): 字高 {m.TextHeight:0.###}, 文字间隙 {F(s.Set.TextGap)}, 首排 {F(s.Set.FirstRow)}, 排距 {F(s.Set.RowSpacing)}, 最大移动 {F(s.Set.MaxMove)}。",
+                $"Distances used (drawing units): text height {m.TextHeight:0.###}, clearance {F(s.Set.TextGap)}, first row {F(s.Set.FirstRow)}, row spacing {F(s.Set.RowSpacing)}, max move {F(s.Set.MaxMove)}."));
+            if (s.Set.MaxMove * m.Scale < 4 * m.TextHeight)
+                s.Print(Lang.T("  注意: 最大移動距離不到字高的 4 倍, 很可能避不開。請在 DLSET 中加大最大移動距離, 或把強制比例設為 0。",
+                    "  注意: 最大移动距离不到字高的 4 倍, 很可能避不开。请在 DLSET 中加大最大移动距离, 或把强制比例设为 0。",
+                    "  Note: the maximum move is less than 4 times the text height, so overlaps may not clear. In DLSET, increase the maximum move or set the forced scale to 0."));
         }
 
         /// <summary>未解決的用黃色臨時框標記, 保留到下一個 DL 命令、DLCLEAR 或切換圖面。</summary>

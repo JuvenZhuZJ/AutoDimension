@@ -113,6 +113,14 @@ namespace DimLayout.Core
             double spacing = s.RowSpacing * scale;
             // 公差等多行文字比排距還高時, 加大本組排距, 但各排仍然相等
             double need = c.Where(d => d.HasText).Select(d => 2 * d.Text.Radius(n)).DefaultIfEmpty(0).Max() + s.TextGap * scale;
+            // 文字在標註線內側時(例如下方標註的文字在線上方), 首排要留出文字高度, 否則文字會壓在圖形上
+            double first = s.FirstRow * scale;
+            foreach (DimModel d in c)
+            {
+                if (!d.HasText) continue;
+                double r = d.Text.Radius(n), side = (d.Text.C - d.LinePt).Dot(n);
+                if (Math.Abs(side) <= 2 * r) first = Math.Max(first, r - side + s.TextGap * scale);  // 已被引線拉遠的文字不計
+            }
             bool rowsStacked = placed.Any(x => x.Row > 0);
             if (rowsStacked && c.All(d => !d.HasText || Math.Abs(d.Text.U.Dot(n)) < 0.02) && need > spacing)
             {
@@ -122,7 +130,7 @@ namespace DimLayout.Core
             foreach (Chain ch in placed)
                 foreach (DimModel d in ch.Dims)
                 {
-                    double k = edge + s.FirstRow * scale + ch.Row * spacing - d.LinePt.Dot(n);
+                    double k = edge + first + ch.Row * spacing - d.LinePt.Dot(n);
                     if (Math.Abs(k) > 1e-6) res.Shifts.Add(new LineShift(d.Index, n * k));
                 }
         }
