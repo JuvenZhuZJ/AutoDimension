@@ -14,7 +14,8 @@ jobs:
         with:
           dotnet-version: 8.0.x
       - run: dotnet test tests/DimLayout.Tests
-      - run: dotnet build dist.proj
+      - run: choco install nsis -y --no-progress
+      - run: dotnet build dist.proj -t:Installer
       - name: 核對標籤與版本號, 然後發布
         shell: pwsh
         env:
@@ -22,5 +23,5 @@ jobs:
         run: |
           $v = ([xml](Get-Content dist/update.xml)).update.version
           if ("v$v" -ne $env:GITHUB_REF_NAME) { throw "標籤 $env:GITHUB_REF_NAME 與 Directory.Build.props 中的版本 $v 不一致" }
-          gh release create $env:GITHUB_REF_NAME dist/update.xml "dist/DimLayout-$v.zip" dist/DimLayout-bundle.zip --title "DimLayout $v" --generate-notes
+          gh release create $env:GITHUB_REF_NAME dist/update.xml "dist/DimLayout-$v.zip" "dist/DimLayout-Setup-$v.exe" dist/DimLayout-bundle.zip --title "DimLayout $v" --generate-notes
           if ($LASTEXITCODE -ne 0) { exit 1 }

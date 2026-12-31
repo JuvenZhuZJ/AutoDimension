@@ -108,12 +108,21 @@ dotnet build src/DimLayout -c Release -f net48 -t:Rebuild -p:Stage=2
 
 **臨時載入:** 在 AutoCAD 中輸入 `NETLOAD`, 選擇對應版本的 `DimLayout.dll`。出現安全提示時選擇載入。更換 DLL 需要先關閉 AutoCAD。
 
-**開機自動載入:**
+**安裝程式(建議):**
 
-1. 執行 `dotnet build dist.proj`, 或從 GitHub Releases 下載 `DimLayout-bundle.zip`。下載的 zip 要先右鍵 → 屬性 → 解除鎖定, 再解壓。
-2. 把 `DimLayout.bundle` 資料夾整個複製到 `%AppData%\Autodesk\ApplicationPlugins\`。
-3. 重新啟動 AutoCAD。若出現安全提示, 確認路徑正確後選擇載入。
-4. 輸入 `DLSET` 確認已載入。
+1. 關閉 AutoCAD, 執行 `DimLayout-Setup-版本.exe`, 按「安裝」。不需要系統管理員權限, 只安裝給目前的 Windows 使用者。
+2. 安裝程式沒有數位簽章, Windows 可能顯示「Windows 已保護您的電腦」。確認檔案來源可信後, 按「其他資訊 → 仍要執行」。
+3. 啟動 AutoCAD, 出現安全提示時選擇載入, 輸入 `DLSET` 確認。
+
+解除安裝: Windows 設定 → 應用程式 → DimLayout for AutoCAD。個人設定會保留在 `%AppData%\DimLayout`。批次部署可用 `/S` 靜默安裝; AutoCAD 正在執行時會返回錯誤碼 2 且不做任何改動。
+
+自行產生安裝程式需要 NSIS 3:
+
+```bash
+dotnet build dist.proj -t:Installer
+```
+
+**手動安裝(不使用安裝程式時):** 把 `DimLayout-bundle.zip` 解除鎖定並解壓, 將 `DimLayout.bundle` 複製到 `%AppData%\Autodesk\ApplicationPlugins\`, 再重新啟動 AutoCAD。
 
 官方文件說明: AutoCAD 2024 只自動信任 Program Files 下的資料夾; `%AppData%` 下的未簽名外掛可能每次更新後都提示。要避免提示, 可在「選項 → 檔案 → 受信任的位置」加入以下路徑(換成實際使用者資料夾, 末尾的 `\...` 表示包含子資料夾):
 
@@ -123,11 +132,11 @@ C:\Users\使用者名稱\AppData\Roaming\Autodesk\ApplicationPlugins\DimLayout.b
 
 這樣任何能寫入該資料夾的程式都會被信任, 更穩妥的辦法是給 DLL 做程式碼簽名。也可以裝到 `%ProgramFiles%\Autodesk\ApplicationPlugins`, 該處自動受信任, 但普通使用者沒有寫入權限, 自動更新會失敗。
 
-解除安裝時關閉 AutoCAD 並刪除該資料夾。
+手動安裝的版本, 解除安裝時關閉 AutoCAD 並刪除該資料夾。
 
 ## 自動更新
 
-按上面的 bundle 方式安裝一次即可, 以後不需要再下載安裝包。
+用安裝程式(或手動複製 bundle)安裝一次即可, 以後不需要再下載安裝包。
 
 - 啟動 AutoCAD 時在背景檢查 GitHub Releases, 成功檢查後 24 小時內不再檢查; 也可隨時輸入 `DLUPDATE`。
 - 新版本裝進 bundle 內單獨的版本目錄, **重新啟動 AutoCAD 後生效**。下載或驗證失敗時繼續用舊版本。
@@ -194,6 +203,8 @@ git push origin v1.0.1
 ## 哪些測過, 哪些沒有
 
 **已測(自動測試, 不含 AutoCAD):** 旋轉框相交、空間索引與逐個比較結果一致、四類偵測、斜向對齊、不同比例整理、避讓不產生新重疊且不超距、鎖定標註不動、設定讀寫、自動重排的影響範圍計算、更新的安裝/驗證/不降級(用本機資料夾作更新來源)。1000 個標註加約 4.5 萬個障礙物, 偵測和避讓的純計算約 0.2 秒。
+
+**安裝程式(在 Wine 中測試, 未在真正的 Windows 上測試):** 全新安裝、覆蓋已自動更新的版本、偵測到執行中的 acad.exe 時拒絕安裝、解除安裝後不影響其他外掛和個人設定、英文與繁體中文介面。
 
 **已驗證編譯:** 完整版在 net48 和 net8.0-windows 下均 0 警告; 階段 1~4 在 net48 下均通過。
 

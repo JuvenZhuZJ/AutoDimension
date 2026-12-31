@@ -2,7 +2,8 @@
   <!-- 打包: dotnet build dist.proj
        dist/DimLayout.bundle          首次安裝用, 複製到 %AppData%\Autodesk\ApplicationPlugins
        dist/DimLayout-bundle.zip      同上, 壓縮版
-       dist/update.xml + DimLayout-版本.zip   自動更新用, 放到更新來源 -->
+       dist/update.xml + DimLayout-版本.zip   自動更新用, 放到更新來源
+       加上 -t:Installer 另外產生 dist/DimLayout-Setup-版本.exe (需要 NSIS 3) -->
   <Import Project="Directory.Build.props" />
   <PropertyGroup>
     <Out>$(MSBuildThisFileDirectory)dist/</Out>
@@ -30,5 +31,12 @@
       Lines="&lt;update version=&quot;$(Version)&quot; package=&quot;$(Pkg)&quot; sha256=&quot;$(Sha)&quot; /&gt;" />
     <RemoveDir Directories="$(Out)pkg;$(Out)tmp" />
     <Message Importance="high" Text="已打包 $(Version) 到 $(Out)" />
+  </Target>
+  <Target Name="Installer" DependsOnTargets="Dist">
+    <PropertyGroup>
+      <MakeNsis Condition="'$(MakeNsis)' == '' and Exists('$(MSBuildProgramFiles32)\NSIS\makensis.exe')">$(MSBuildProgramFiles32)\NSIS\makensis.exe</MakeNsis>
+      <MakeNsis Condition="'$(MakeNsis)' == ''">makensis</MakeNsis>
+    </PropertyGroup>
+    <Exec Command="&quot;$(MakeNsis)&quot; -V2 -WX &quot;-DVERSION=$(Version)&quot; &quot;-DDIST=$(Out.TrimEnd('/'))&quot; installer/DimLayout.nsi" WorkingDirectory="$(MSBuildThisFileDirectory)" />
   </Target>
 </Project>
