@@ -8,7 +8,7 @@ namespace DimLayout.Core
     /// <summary>使用者設定。距離均為圖面毫米, 使用時乘以各標註自己的比例。</summary>
     public sealed class LayoutSettings
     {
-        private const int CurrentVersion = 2;
+        private const int CurrentVersion = 3;
         public int Version;                 // 儲存時寫入; 舊檔案沒有這一項
         public double TextGap = 1.0;        // 文字與其他物件的最小間隙
         public double FirstRow = 6.0;       // 第一排到圖形的距離
@@ -17,7 +17,7 @@ namespace DimLayout.Core
         public int MaxIterations = 10;      // 避讓最多迭代輪數
         public double ScaleOverride = 0;    // 0=自動取標註比例; >0=強制使用該比例
         public string ObstacleLayers = "*"; // 參與避讓的圖層, 逗號分隔, 支援 * ?, ~ 字首表示排除
-        public bool NarrowText;             // 文字放不下時, 全部標註文字收窄到同一字寬(最多到 80%)
+        public bool NarrowText = true;      // 文字放不下時, 先把選中標註的文字收窄到同一字寬(最多到 80%), 仍放不下才建議換樣式
         public bool UnifyStyle = true;      // 選中的標註混用多個樣式時, 詢問是否統一
         public string SmallStyle = "";      // 文字過大時可切換的標註樣式名稱, 空=不切換
         public string Language = Lang.Auto; // 介面語言: auto / zh-Hant / zh-Hans / en
@@ -89,6 +89,8 @@ namespace DimLayout.Core
                     if (s == null || s.Validate() != null) return new LayoutSettings();
                     // 1.2.3 及以前的預設值偏大; 使用者沒有改過時換成新的預設值
                     if (s.Version < 2 && s.FirstRow == 10 && s.RowSpacing == 8) { var d = new LayoutSettings(); s.FirstRow = d.FirstRow; s.RowSpacing = d.RowSpacing; }
+                    // 1.3.1 預設關閉並寫進檔案, 與使用者自己關閉的無法區分, 因此統一開啟一次; 之後再關閉會保留
+                    if (s.Version < 3) s.NarrowText = true;
                     return s;
                 }
             }

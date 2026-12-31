@@ -373,6 +373,12 @@ namespace DimLayout.Tests
                 File.WriteAllText(f, Old("10")); Assert.True(LayoutSettings.Load(f).UnifyStyle); Assert.Equal((6.0, 5.0), (LayoutSettings.Load(f).FirstRow, LayoutSettings.Load(f).RowSpacing));
                 File.WriteAllText(f, Old("12")); Assert.Equal((12.0, 8.0), (LayoutSettings.Load(f).FirstRow, LayoutSettings.Load(f).RowSpacing));
                 new LayoutSettings { FirstRow = 10, RowSpacing = 8 }.Save(f); Assert.Equal(10, LayoutSettings.Load(f).FirstRow);
+                // 收窄文字: 新安裝、沒有這一項的舊檔案、1.3.1 寫入的關閉值都為開啟; 之後自己關閉的保留
+                Assert.True(new LayoutSettings().NarrowText);
+                File.WriteAllText(f, Old("6")); Assert.True(LayoutSettings.Load(f).NarrowText);
+                File.WriteAllText(f, "<LayoutSettings><Version>2</Version><TextGap>2</TextGap><NarrowText>false</NarrowText></LayoutSettings>");
+                Assert.True(LayoutSettings.Load(f).NarrowText); Assert.Equal(2.0, LayoutSettings.Load(f).TextGap);
+                new LayoutSettings { NarrowText = false }.Save(f); Assert.False(LayoutSettings.Load(f).NarrowText);
                 File.WriteAllText(f, "壞檔案");
                 Assert.Equal(1.0, LayoutSettings.Load(f).TextGap);
             }
