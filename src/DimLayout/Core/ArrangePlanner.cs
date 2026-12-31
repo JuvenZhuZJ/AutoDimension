@@ -204,7 +204,7 @@ namespace DimLayout.Core
         }
 
         /// <summary>
-        /// 把方案寫入圖面。AutoCAD 實際生成的文字與方案相差較大時, 退回為只移動標註線。返回移動的標註數量。
+        /// 把方案寫入圖面。AutoCAD 實際生成的文字與方案相差較大時, 先改用自由移動再試, 仍不行時退回為只移動標註線。返回移動的標註數量。
         /// </summary>
         public static int Execute(ArrangeResult plan, OverlapEngine engine, IMoveApplier ap, Action checkCancel = null)
         {
@@ -216,6 +216,17 @@ namespace DimLayout.Core
                 if (real != null && !Matches(real, o.Simulate(m)))
                 {
                     ap.Reject();
+                    real = null;
+                }
+                // 箭頭外側的文字按樣式移動(Keep)可能不被接受, 改用自由移動再試, 文字仍在同一側
+                if (real == null && m.MovesText && m.Mode == TextMode.Keep && o.Kind == DimKind.Linear)
+                {
+                    var free = new Move(m.Along, m.Across, m.Offset, TextMode.Free);
+                    real = ap.Apply(o, free);
+                    if (real != null && !Matches(real, o.Simulate(free))) { ap.Reject(); real = null; }
+                }
+                if (real == null)
+                {
                     real = m.Offset == 0 ? null : ap.Apply(o, new Move(0, 0, m.Offset, TextMode.Keep));
                 }
                 if (real == null) continue;

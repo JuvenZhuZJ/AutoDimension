@@ -317,7 +317,7 @@ namespace DimLayout.Tests
             AvoidResult r = T.Solve(s, null, ap);
             Assert.Equal(0, ap.Accepted);
             Assert.Equal(ap.Applied, ap.Rejected);
-            Assert.InRange(ap.Applied, 1, 12);
+            Assert.InRange(ap.Applied, 1, 18);      // 6 種方法(沿線移動 4 種), 每種最多試 3 次
             Assert.Equal(1, r.After);
             Assert.Same(d, s.Dims[0]);
         }

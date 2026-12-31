@@ -91,6 +91,12 @@ namespace DimLayout.Core
                 if (moved == 0 && _partial) break;
                 _partial = moved == 0;
             }
+            // 換側之後, 附近的標註可能又讓開了: 慣用的一側放得下時放回去。每個標註最多放回一次, 必定結束
+            for (bool again = true; again;)
+            {
+                again = false;
+                for (int k = 0; k < _orig.Length; k++) { _cancel(); if (TryHome(k, res)) again = true; }
+            }
             res.Remaining = _engine.DetectAll(_cancel);
             res.After = res.Remaining.Count;
             return res;
@@ -110,19 +116,19 @@ namespace DimLayout.Core
             // 只有一處重疊時, 部分改善等同完全消除, 前面已經試過
             if (cur.Count == 0 || (_partial && cur.Count == 1)) return false;
             bool ownText = cur.Any(c => c.InvolvesTextOf(i));
-            var near = new HashSet<Conflict>();
-            _engine.Collect(now, _set.TextGap * now.Scale, near);
 
-            foreach (Strategy st in Order)
+            foreach (var (st, gap, mode) in Steps(now))
             {
                 // 移動文字只能解決自己文字的重疊
                 if (st != Strategy.OffsetLine && !ownText) continue;
+                var near = new HashSet<Conflict>();
+                _engine.Collect(now, gap, near);
                 int tries = 0;
-                foreach (Move m in Feasible(i, st, cur, near))
+                foreach (Move m in Feasible(i, st, cur, near, gap, mode))
                 {
                     _cancel();
                     DimModel real = _applier.Apply(_orig[i], m);
-                    if (real != null && Ok(real, i, st, cur, near, checkGap: false))
+                    if (real != null && Ok(real, i, st, cur, near, null))
                     {
                         _applier.Accept();
                         _engine.Replace(real);
@@ -140,44 +146,117 @@ namespace DimLayout.Core
             return false; // 四種方法都不行: 保留現位置, 由呼叫者標記
         }
 
+        private static bool HasSides(DimModel d) => d.HasText && (d.Kind == DimKind.Linear || d.Kind == DimKind.Angular);
+        /// <summary>留不出設定的間隙時可接受的最小間隙(與 RowText 相同)。</summary>
+        private static double Tight(DimModel d) => 0.15 * d.TextHeight;
+
+        /// <summary>
+        /// 依次嘗試的方法。換到標註線另一側之前, 先用盡慣用的一側:
+        /// AutoCAD 對箭頭外側的文字可能不接受按樣式移動(Keep), 結果與預測不符時改用自由移動; 再不行就縮小間隙。
+        /// </summary>
+        private IEnumerable<(Strategy st, double gap, TextMode mode)> Steps(DimModel d)
+        {
+            double full = _set.TextGap * d.Scale;
+            foreach (Strategy st in Order)
+            {
+                yield return (st, full, TextMode.Keep);
+                if (st != Strategy.SlideText || !HasSides(d)) continue;
+                yield return (st, full, TextMode.Free);
+                if (full <= Tight(d)) continue;
+                yield return (st, Tight(d), TextMode.Keep);
+                yield return (st, Tight(d), TextMode.Free);
+            }
+        }
+
+        /// <summary>文字在標註線的非慣用側(樣式規定的一側, 樣式未規定時為原來的一側)而慣用側放得下時, 放回去。不增加任何重疊。</summary>
+        private bool TryHome(int i, AvoidResult res)
+        {
+            DimModel now = _engine.Scene.Dims[i], o = _orig[i];
+            if (!now.Movable || !now.HasText || now.Kind != DimKind.Linear || o.Kind != DimKind.Linear || !o.HasText) return false;
+            V2 n = o.Outward;
+            RowText.Item was = RowText.Measure(o, o.Dir, n);
+            if (was.Home == 0 || (now.Text.C - now.LinePt).Dot(n) * was.Home >= 0) return false;
+
+            HashSet<Conflict> cur = True(now);
+            double across = (was.Home - was.Side) * Math.Sign(o.Dir.Perp.Dot(n));
+            double max = _set.MaxMove * o.Scale, step = Math.Max(o.TextHeight * 0.05, max / 400), full = _set.TextGap * o.Scale;
+            bool between = 2 * was.W <= was.Hi - was.Lo;    // 兩箭頭之間放得下的, 不為了換側而放到箭頭外面
+            bool Fits(DimModel g, double? gap, HashSet<Conflict> near) =>
+                _engine.Collect(g, gap, new HashSet<Conflict>(), c => (cur.Contains(c) && !c.InvolvesTextOf(i)) || (near != null && near.Contains(c) && !cur.Contains(c)));
+
+            foreach (double gap in full > Tight(o) ? new[] { full, Tight(o) } : new[] { full })
+            {
+                var near = new HashSet<Conflict>();
+                _engine.Collect(now, gap, near);
+                foreach (TextMode mode in Math.Abs(across) < 1e-9 ? new[] { TextMode.Keep, TextMode.Free } : new[] { TextMode.Free })
+                {
+                    int tries = 0;
+                    for (int k = 0; k * step <= max && tries < TriesPerStrategy; k++)
+                        foreach (double t in k == 0 ? new[] { 0.0 } : new[] { k * step, -k * step })
+                        {
+                            var m = new Move(t, across, _cur[i].Offset, mode);
+                            double c = was.Along + t;
+                            if (m.Total > max + 1e-9 || !Beside(o, m) || (between && (c - was.W < was.Lo || c + was.W > was.Hi))) continue;
+                            DimModel g = o.Simulate(m);
+                            if (!Fits(g, null, null) || !Fits(g, gap, near)) continue;
+                            _cancel();
+                            DimModel real = _applier.Apply(o, m);
+                            if (real != null && Fits(real, null, null) && (real.Text.C - real.LinePt).Dot(n) * was.Home > 0)
+                            {
+                                _applier.Accept();
+                                _engine.Replace(real);
+                                _cur[i] = m;
+                                res.Moved.Add(i);
+                                return true;
+                            }
+                            if (real != null) _applier.Reject();
+                            res.Rejected++;
+                            if (++tries >= TriesPerStrategy) break;
+                        }
+                }
+            }
+            return false;
+        }
+
         /// <summary>
         /// 候選位置是否合格:
         /// 不出現任何原來沒有的重疊; 移動文字時自己文字的重疊必須全部消除; 外移標註線時必須全部消除。
         /// _partial 時放寬為: 剩餘重疊必須是原有重疊的真子集。
-        /// checkGap 時還要求不新增"間隙不足"。
+        /// gap 不為 null 時還要求不新增"間隙不足"。
         /// </summary>
-        private bool Ok(DimModel g, int i, Strategy st, HashSet<Conflict> cur, HashSet<Conflict> near, bool checkGap)
+        private bool Ok(DimModel g, int i, Strategy st, HashSet<Conflict> cur, HashSet<Conflict> near, double? gap)
         {
             bool May(Conflict c) => cur.Contains(c) && (_partial || (st != Strategy.OffsetLine && !c.InvolvesTextOf(i)));
             var buf = new HashSet<Conflict>();
             if (!_engine.Collect(g, null, buf, May) || buf.Count >= cur.Count) return false;
-            return !checkGap || _engine.Collect(g, _set.TextGap * g.Scale, buf,
+            return gap == null || _engine.Collect(g, gap, buf,
                                                 c => May(c) || (near.Contains(c) && !cur.Contains(c)));
         }
 
+        /// <summary>線性標註的文字必須留在自己的標註線旁; 引線也不能太長, 否則看不出歸屬。</summary>
+        private static bool Beside(DimModel o, Move m)
+        {
+            if (o.Kind != DimKind.Linear || !o.HasText || !m.MovesText || m.Mode == TextMode.Leader) return true;
+            double lo = Math.Min(o.P1.Dot(o.Dir), o.P2.Dot(o.Dir)), hi = Math.Max(o.P1.Dot(o.Dir), o.P2.Dot(o.Dir));
+            double tw = o.Text.Radius(o.Dir), c = o.Text.C.Dot(o.Dir) + m.Along;
+            if (2 * tw <= hi - lo ? c - tw >= lo && c + tw <= hi : c >= lo && c <= hi) return true;
+            return (c > hi && c - tw - hi <= 1.5 * o.TextHeight) || (c < lo && lo - c - tw <= 1.5 * o.TextHeight);
+        }
+
         /// <summary>按移動距離從小到大給出預測可行的位置(惰性求值)。</summary>
-        private IEnumerable<Move> Feasible(int i, Strategy st, HashSet<Conflict> cur, HashSet<Conflict> near)
+        /// <param name="slide">沿線移動文字時使用的方式。</param>
+        private IEnumerable<Move> Feasible(int i, Strategy st, HashSet<Conflict> cur, HashSet<Conflict> near, double gap, TextMode slide)
         {
             DimModel o = _orig[i];
             Move c0 = _cur[i];
             double max = _set.MaxMove * o.Scale, step = Math.Max(o.TextHeight * 0.25, max / 400);
-            // 線性標註的文字必須留在自己的標註線旁; 引線也不能太長, 否則看不出歸屬
-            double lo = Math.Min(o.P1.Dot(o.Dir), o.P2.Dot(o.Dir)), hi = Math.Max(o.P1.Dot(o.Dir), o.P2.Dot(o.Dir));
-            double tw = o.Text.Radius(o.Dir), at = o.Text.C.Dot(o.Dir);
-            bool Beside(Move m)
-            {
-                if (o.Kind != DimKind.Linear || !o.HasText || !m.MovesText || m.Mode == TextMode.Leader) return true;
-                double c = at + m.Along;
-                if (2 * tw <= hi - lo ? c - tw >= lo && c + tw <= hi : c >= lo && c <= hi) return true;
-                return (c > hi && c - tw - hi <= 1.5 * o.TextHeight) || (c < lo && lo - c - tw <= 1.5 * o.TextHeight);
-            }
-            bool Good(Move m) => Beside(m) && m.Total <= max + 1e-9 && Ok(o.Simulate(m), i, st, cur, near, true);
+            bool Good(Move m) => Beside(o, m) && m.Total <= max + 1e-9 && Ok(o.Simulate(m), i, st, cur, near, gap);
 
             if (st == Strategy.SlideText || st == Strategy.OffsetLine)
             {
                 if (st == Strategy.OffsetLine && o.Kind != DimKind.Linear && o.Kind != DimKind.Angular) yield break;
                 Move Make(double t) => st == Strategy.SlideText
-                    ? new Move(t, 0, c0.Offset, TextMode.Keep)
+                    ? new Move(t, 0, c0.Offset, slide)
                     : new Move(c0.Along, c0.Across, c0.Offset + t, c0.Mode);
                 // 座標標註只能向外延長引線; 標註線只能外移
                 bool oneWay = st == Strategy.OffsetLine || o.Kind == DimKind.Ordinate;
@@ -208,7 +287,7 @@ namespace DimLayout.Core
                     foreach (int sign in k < 36 ? new[] { 1, -1 } : new[] { 1 })
                     {
                         var m = new Move(0, 0, 0, TextMode.Keep, sign * k * Math.PI / 36);
-                        if (o.TextShift(m).Length <= max && Ok(o.Simulate(m), i, st, cur, near, true)) yield return m;
+                        if (o.TextShift(m).Length <= max && Ok(o.Simulate(m), i, st, cur, near, gap)) yield return m;
                     }
                 yield break;
             }
