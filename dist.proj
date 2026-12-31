@@ -17,8 +17,10 @@
     <MSBuild Projects="src/DimLayout/DimLayout.csproj" Targets="Rebuild" Properties="Configuration=Release" />
     <Copy SourceFiles="$(Bin)net48/DimLayout.dll" DestinationFolder="$(Out)pkg/net48" />
     <Copy SourceFiles="$(Bin)net8.0-windows/DimLayout.dll" DestinationFolder="$(Out)pkg/net8.0-windows" />
+    <Copy SourceFiles="$(Bin)net10.0-windows/DimLayout.dll" DestinationFolder="$(Out)pkg/net10.0-windows" />
     <Copy SourceFiles="$(Bin)net48/DimLayout.dll" DestinationFolder="$(Bundle)Contents/$(Version)/net48" />
     <Copy SourceFiles="$(Bin)net8.0-windows/DimLayout.dll" DestinationFolder="$(Bundle)Contents/$(Version)/net8.0-windows" />
+    <Copy SourceFiles="$(Bin)net10.0-windows/DimLayout.dll" DestinationFolder="$(Bundle)Contents/$(Version)/net10.0-windows" />
     <WriteLinesToFile File="$(Bundle)PackageContents.xml" Overwrite="true" Encoding="utf-8"
       Lines="$([MSBuild]::Escape($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)bundle/PackageContents.xml').Replace('0.0.0','$(Version)'))))" />
     <ZipDirectory SourceDirectory="$(Out)pkg" DestinationFile="$(Out)$(Pkg)" />

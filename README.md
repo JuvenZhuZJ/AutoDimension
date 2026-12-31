@@ -1,6 +1,6 @@
 # DimLayout 標註自動排版外掛
 
-面向 AutoCAD 2024 完整版(.NET Framework 4.8)、單位為毫米的鋼結構加工圖。同一份原始碼還可編譯出 AutoCAD 2025/2026 版(.NET 8)。
+面向 AutoCAD 2024 完整版(.NET Framework 4.8)、單位為毫米的鋼結構加工圖。同一份原始碼也編譯出 AutoCAD 2025/2026 版(.NET 8)和 AutoCAD 2027 版(.NET 10), 安裝程式會同時裝入, AutoCAD 自動載入對應的版本。
 
 > **狀態: 已編譯, 核心演算法已通過自動測試, 但從未在 AutoCAD 中執行過。** 請先在圖面副本上按下方清單測試。
 
@@ -86,7 +86,7 @@ src/DimLayout/Commands   按五個階段分目錄的命令
 
 ## 編譯
 
-需要 Windows、.NET 8 SDK(或 Visual Studio 2022)。AutoCAD 引用來自 Autodesk 官方 NuGet 包, 不需要本機 DLL 路徑。
+需要 Windows、.NET 10 SDK(或 Visual Studio 2026); 執行測試另需 .NET 8 執行階段。AutoCAD 引用來自 Autodesk 官方 NuGet 包, 不需要本機 DLL 路徑。
 
 ```bash
 dotnet test tests/DimLayout.Tests
@@ -96,7 +96,7 @@ dotnet test tests/DimLayout.Tests
 dotnet build src/DimLayout -c Release
 ```
 
-輸出為 `src/DimLayout/bin/Release/net48/DimLayout.dll`(2024)和 `net8.0-windows/DimLayout.dll`(2025/2026)。
+輸出為 `src/DimLayout/bin/Release/net48/DimLayout.dll`(2024)、`net8.0-windows/DimLayout.dll`(2025/2026)和 `net10.0-windows/DimLayout.dll`(2027)。
 
 分階段編譯用 `Stage`: 1 偵測和設定, 2 加對齊, 3 加整理, 4 加避讓, 5 完整(預設)。例如:
 
@@ -206,6 +206,6 @@ git push origin v1.0.1
 
 **安裝程式(在 Wine 中測試, 未在真正的 Windows 上測試):** 全新安裝、覆蓋已自動更新的版本、偵測到執行中的 acad.exe 時拒絕安裝、解除安裝後不影響其他外掛和個人設定、英文與繁體中文介面。
 
-**已驗證編譯:** 完整版在 net48 和 net8.0-windows 下均 0 警告; 階段 1~4 在 net48 下均通過。
+**已驗證編譯:** 完整版在 net48、net8.0-windows、net10.0-windows 下均 0 警告; 階段 1~4 在 net48 下均通過。
 
 **完全沒有在 AutoCAD 中測過:** 所有命令、標註圖塊讀取、文字移動的實際效果、復原、ESC、高亮和縮放、設定視窗、自動載入、關聯性、自動重排的事件觸發與復原順序、真實圖面速度(主要耗時會是 AutoCAD 重新生成標註圖塊), 以及從 GitHub 下載更新的全過程。

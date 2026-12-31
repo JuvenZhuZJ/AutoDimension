@@ -30,7 +30,7 @@ namespace DimLayout.Tests
 
         private void Publish(string ver, string sha = null, params string[] entries)
         {
-            if (entries.Length == 0) entries = new[] { "net48/DimLayout.dll", "net8.0-windows/DimLayout.dll" };
+            if (entries.Length == 0) entries = new[] { "net48/DimLayout.dll", "net8.0-windows/DimLayout.dll", "net10.0-windows/DimLayout.dll" };
             string zip = Path.Combine(_root, "src", "p.zip");
             File.Delete(zip);
             using (ZipArchive z = ZipFile.Open(zip, ZipArchiveMode.Create))
@@ -49,6 +49,8 @@ namespace DimLayout.Tests
             Assert.Equal("old", File.ReadAllText(Path.Combine(Bundle, "Contents", "1.0.0", "net48", "DimLayout.dll")));
             Assert.Contains("./Contents/1.2.0/net48/DimLayout.dll", Xml);
             Assert.Contains("./Contents/1.2.0/net8.0-windows/DimLayout.dll", Xml);
+            Assert.Contains("./Contents/1.2.0/net10.0-windows/DimLayout.dll", Xml);
+            Assert.True(File.Exists(Path.Combine(Bundle, "Contents", "1.2.0", "net10.0-windows", "DimLayout.dll")));
             Assert.DoesNotContain("1.0.0/", Xml);
             Assert.Equal(new Version(1, 2, 0), Updater.InstalledVersion(Bundle));
             Assert.Equal(UpdateStatus.AlreadyInstalled, U(Bundle).Run());   // 未重新啟動前再次檢查

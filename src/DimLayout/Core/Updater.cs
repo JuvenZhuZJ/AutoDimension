@@ -40,7 +40,7 @@ namespace DimLayout.Core
     public sealed class Updater
     {
         private const long MaxBytes = 50L * 1024 * 1024;
-        public static readonly string[] Frameworks = { "net48", "net8.0-windows" };
+        public static readonly string[] Frameworks = { "net48", "net8.0-windows", "net10.0-windows" };
         private readonly string _source;
         private readonly Version _current;
         private readonly string _bundle;    // null 表示不是從 bundle 載入(例如手動 NETLOAD)
