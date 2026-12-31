@@ -83,8 +83,8 @@ Line, "1", "M1.5,6 V15 M8.5,6 V15 M14.5,6 V15", Blue, "1", "M0,11.5 H16", Pale, 
             rows.Items.Add(Button(command, dark, "DLALIGN", IconAlign, false, Lang.T("對齊", "对齐", "Align"),
                 Lang.T("把平行標註對齊到基準標註或拾取點。", "把平行标注对齐到基准标注或拾取点。", "Line up parallel dimensions with a reference dimension or a picked point.")));
             p.Items.Add(rows);
-            p.Items.Add(Button(command, dark, "DLWATCH", IconWatch, true, Lang.T("自動\n重排", "自动\n重排", "Auto\nRe-layout"),
-                Lang.T("選擇圖面改動後是否自動重排標註。", "选择图纸改动后是否自动重排标注。", "Choose whether dimensions are re-laid out after the drawing changes.")));
+            p.Items.Add(Button(command, dark, "DLFOLLOW", IconWatch, true, Lang.T("自動\n重排", "自动\n重排", "Auto\nRe-layout"),
+                Lang.T("移動細部之後, 把它的標註移到同樣的位置。只在按下時執行。", "移动细部之后, 把它的标注移到同样的位置。只在按下时执行。", "After you move a detail, move its dimensions along with it. Runs only when you click it.")));
 
             p = Panel(tab, "SETTINGS", Lang.T("設定", "设置", "Settings"));
             p.Items.Add(Button(command, dark, "DLSET", IconSet, true, Lang.T("設定", "设置", "Settings"),

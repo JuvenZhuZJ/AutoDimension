@@ -33,10 +33,8 @@ namespace DimLayout.Cad
         /// <summary>按需讀取可能發生在修改單個標註的巢狀交易中, 所以一律使用最上層的交易。</summary>
         private Transaction Tr => _db.TransactionManager.TopTransaction ?? _tr;
 
-        /// <param name="selection">選中的標註; null 表示目前空間的全部標註。</param>
-        /// <param name="focus">可選: 讀完標註後呼叫, 可縮小處理對象, 並返回先讀取障礙物的範圍。</param>
-        public static CadScene Build(Transaction tr, Database db, ICollection<ObjectId> selection, LayoutSettings set, Action tick,
-                                     Func<CadScene, Box> focus = null)
+        /// <param name="selection">選中的標註。</param>
+        public static CadScene Build(Transaction tr, Database db, ICollection<ObjectId> selection, LayoutSettings set, Action tick)
         {
             using (Perf.Read.Time())
             {
@@ -51,9 +49,9 @@ namespace DimLayout.Cad
                 bool LayerHidden(ObjectId id) => layers.TryGetValue(id, out var l) && l.hidden;
                 cs._geo = new GeometryReader(() => cs.Tr, LayerHidden);
                 cs.Loader = new SceneLoader(cs.LoadDim, cs.LoadObstacle);
-                cs.Fill(selection == null ? null : new HashSet<ObjectId>(selection), layers);
+                cs.Fill(new HashSet<ObjectId>(selection), layers);
 
-                Box region = focus?.Invoke(cs) ?? ChangeScope.Region(cs.Scene.Dims, cs.Scene.Dims.Where(d => d.Target).Select(d => d.Index), set);
+                Box region = ChangeScope.Region(cs.Scene.Dims, cs.Scene.Dims.Where(d => d.Target).Select(d => d.Index), set);
                 cs.Engine = new OverlapEngine(cs.Scene, cs.Loader);
                 cs.Engine.Load(region);
                 return cs;
@@ -68,7 +66,7 @@ namespace DimLayout.Cad
             {
                 _tick();
                 if (!(_tr.GetObject(id, OpenMode.ForRead) is Entity e)) continue;
-                bool isPicked = picked == null ? e is Dimension : picked.Contains(id);
+                bool isPicked = picked.Contains(id);
                 if (isPicked) Selected++;       // 全選可能包含其他配置的標註, 只統計目前空間
                 layers.TryGetValue(e.LayerId, out var lay);
                 if (!e.Visible || lay.hidden) { if (isPicked) Hidden++; continue; }

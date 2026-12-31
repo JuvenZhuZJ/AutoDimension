@@ -13,6 +13,8 @@ namespace DimLayout.Cad
         {
             public readonly List<Seg> Segs = new List<Seg>();
             public readonly List<Obb> Texts = new List<Obb>();
+            /// <summary>標註可能量到的特徵點: 端點、頂點、圓心、象限點。</summary>
+            public readonly List<V2> Marks = new List<V2>();
         }
 
         private readonly Func<Transaction> _tr;
@@ -47,7 +49,7 @@ namespace DimLayout.Cad
                 case Hatch _: Skip(e); break;       // 構造線、填充不作障礙物
                 case DBPoint _:
                 case Viewport _: break;
-                case Line ln: s.Segs.Add(new Seg(To2(ln.StartPoint), To2(ln.EndPoint))); break;
+                case Line ln: s.Segs.Add(new Seg(To2(ln.StartPoint), To2(ln.EndPoint))); s.Marks.Add(To2(ln.StartPoint)); s.Marks.Add(To2(ln.EndPoint)); break;
                 case Polyline pl: ReadPolyline(pl, s); break;
                 case Curve c: ReadCurve(c, s); break;
                 default: Skip(e); break;            // 三維實體、代理物件、影像等
@@ -152,17 +154,19 @@ namespace DimLayout.Cad
         // ---------------- 曲線 ----------------
         private static void AddLoop(Shape s, params Point3d[] p)
         {
-            for (int i = 0; i < p.Length; i++) s.Segs.Add(new Seg(To2(p[i]), To2(p[(i + 1) % p.Length])));
+            for (int i = 0; i < p.Length; i++) { s.Segs.Add(new Seg(To2(p[i]), To2(p[(i + 1) % p.Length]))); s.Marks.Add(To2(p[i])); }
         }
 
         private static void ReadPolyline(Polyline pl, Shape s)
         {
+            for (int i = 0; i < pl.NumberOfVertices; i++) s.Marks.Add(To2(pl.GetPoint3dAt(i)));
             int n = pl.Closed ? pl.NumberOfVertices : pl.NumberOfVertices - 1;
             for (int i = 0; i < n; i++)
             {
                 double b = pl.GetBulgeAt(i);
                 int k = Math.Abs(b) < 1e-9 ? 1 : Geo.ArcSteps(4 * Math.Atan(b));
                 Sample(pl, i, i + 1, k, s);
+                if (k > 1 && pl.GetSegmentType(i) == SegmentType.Arc) s.Marks.Add(To2(pl.GetArcSegmentAt(i).Center));
             }
         }
 
@@ -170,6 +174,18 @@ namespace DimLayout.Cad
         {
             double a = c.StartParam, b = c.EndParam;
             if (!(b > a) || double.IsInfinity(b - a)) return;
+            if (c is Circle ci)
+            {
+                V2 o = To2(ci.Center); double r = ci.Radius;
+                s.Marks.Add(o); s.Marks.Add(o + new V2(r, 0)); s.Marks.Add(o + new V2(0, r)); s.Marks.Add(o - new V2(r, 0)); s.Marks.Add(o - new V2(0, r));
+            }
+            else
+            {
+                if (c is Arc ar) s.Marks.Add(To2(ar.Center)); else if (c is Ellipse el) s.Marks.Add(To2(el.Center));
+                s.Marks.Add(To2(c.StartPoint)); s.Marks.Add(To2(c.EndPoint));
+                if (c is Polyline2d || c is Polyline3d)
+                    for (int i = (int)Math.Ceiling(a); i <= b && i < 20000; i++) s.Marks.Add(To2(c.GetPointAtParameter(i)));
+            }
             int n;
             if (c is Circle || c is Arc || c is Ellipse) n = Geo.ArcSteps(b - a);   // 引數即弧度
             else if (c is Polyline3d) n = (int)Math.Ceiling(b - a);
@@ -227,6 +243,7 @@ namespace DimLayout.Cad
                     V2 off = new V2(c * dx, r * dy).Rotate(br.Rotation);
                     foreach (Seg g in def.Segs) s.Segs.Add(new Seg(Tx(m, g.A) + off, Tx(m, g.B) + off));
                     foreach (Obb o in def.Texts) s.Texts.Add(Tx(m, o).Move(off));
+                    foreach (V2 p in def.Marks) s.Marks.Add(Tx(m, p) + off);
                 }
             foreach (ObjectId id in br.AttributeCollection)
                 if (_tr().GetObject(id, OpenMode.ForRead) is AttributeReference a && !a.Invisible && a.Visible && !_layerHidden(a.LayerId))

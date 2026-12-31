@@ -9,7 +9,7 @@ namespace DimLayout.Cad
     /// <summary>
     /// 唯一會修改標註的類。每次修改都在巢狀交易中進行:
     /// 改動 -> 重新生成圖塊 -> 核對不變量 -> 讀取實際幾何, 任何一步失敗都只復原這一個標註。
-    /// 排版只寫 DimLinePoint / ArcPoint / LeaderEndPoint / TextPosition / Dimtmove(直徑標註另寫兩個弦點), 不碰文字內容和樣式;
+    /// 除 Translate(整個標註跟隨圖形平移)以外, 排版只寫 DimLinePoint / ArcPoint / LeaderEndPoint / TextPosition / Dimtmove(直徑標註另寫兩個弦點), 不碰文字內容和樣式;
     /// 只有 SwitchAll 會更換標註樣式, 且必須先經使用者同意。
     /// </summary>
     internal sealed class DimEditor : IMoveApplier
@@ -29,13 +29,13 @@ namespace DimLayout.Cad
             {
                 _measure = d.Measurement; _text = d.DimensionText; _style = d.DimensionStyle; _pts = Points(d);
             }
-            public bool Holds(Dimension d, ObjectId? newStyle = null)
+            public bool Holds(Dimension d, ObjectId? newStyle = null, V2 shift = default)
             {
                 if (_text != d.DimensionText || (newStyle ?? _style) != d.DimensionStyle) return false;
                 if (Math.Abs(_measure - d.Measurement) > 1e-7 * Math.Max(1, Math.Abs(_measure))) return false;
                 Point3d[] p = Points(d);
                 for (int i = 0; i < p.Length; i++)
-                    if (p[i].DistanceTo(_pts[i]) > 1e-6) return false;
+                    if (p[i].DistanceTo(Add(_pts[i], shift)) > 1e-6) return false;
                 return true;
             }
             private static Point3d[] Points(Dimension d)
@@ -181,6 +181,45 @@ namespace DimLayout.Cad
                 catch (Autodesk.AutoCAD.Runtime.Exception) { }
                 tr.Abort();
                 return false;
+            }
+        }
+
+        /// <summary>整個標註平移, 測量點隨之移動, 數值、文字和樣式不變。失敗時還原並返回 false。</summary>
+        public static bool Translate(Session s, ObjectId id, V2 off)
+        {
+            using (Perf.Redraw.Time())
+            using (Transaction tr = s.Db.TransactionManager.StartTransaction())
+            {
+                try
+                {
+                    var d = (Dimension)tr.GetObject(id, OpenMode.ForWrite);
+                    var inv = new Invariant(d);
+                    d.TransformBy(Matrix3d.Displacement(new Vector3d(off.X, off.Y, 0)));
+                    d.RecomputeDimensionBlock(true);
+                    if (inv.Holds(d, null, off)) { tr.Commit(); return true; }
+                }
+                catch (Autodesk.AutoCAD.Runtime.Exception) { }
+                tr.Abort();
+                return false;
+            }
+        }
+
+        /// <summary>標註量在圖形上的點。半徑和直徑標註取圓心; 座標標註不含基準點。不認識的類型返回空。</summary>
+        public static V2[] MeasuredPoints(Dimension d)
+        {
+            V2 P(Point3d p) => GeometryReader.To2(p);
+            switch (d)
+            {
+                case RotatedDimension r: return new[] { P(r.XLine1Point), P(r.XLine2Point) };
+                case AlignedDimension a: return new[] { P(a.XLine1Point), P(a.XLine2Point) };
+                case LineAngularDimension2 l: return new[] { P(l.XLine1Start), P(l.XLine1End), P(l.XLine2Start), P(l.XLine2End) };
+                case Point3AngularDimension p: return new[] { P(p.XLine1Point), P(p.XLine2Point) };
+                case ArcDimension c: return new[] { P(c.XLine1Point), P(c.XLine2Point) };
+                case RadialDimension r: return new[] { P(r.Center) };
+                case RadialDimensionLarge r: return new[] { P(r.Center) };
+                case DiametricDimension x: return new[] { (P(x.ChordPoint) + P(x.FarChordPoint)) * 0.5 };
+                case OrdinateDimension o: return new[] { P(o.DefiningPoint) };
+                default: return new V2[0];
             }
         }
 

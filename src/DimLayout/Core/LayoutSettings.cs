@@ -21,7 +21,6 @@ namespace DimLayout.Core
         public bool UnifyStyle = true;      // 選中的標註混用多個樣式時, 詢問是否統一
         public string SmallStyle = "";      // 文字過大時可切換的標註樣式名稱, 空=不切換
         public string Language = Lang.Auto; // 介面語言: auto / zh-Hant / zh-Hans / en
-        public AutoLayoutMode AutoLayout = AutoLayoutMode.Off; // 圖面改動後自動重排標註
         public bool AutoUpdate = true;      // 啟動時在背景檢查更新, 每天最多一次
         /// <summary>更新清單 update.xml 的位置: https 地址, 或本機/共享資料夾路徑。</summary>
         public string UpdateSource = DefaultUpdateSource;

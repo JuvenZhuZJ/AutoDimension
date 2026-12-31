@@ -15,7 +15,7 @@ namespace DimLayout.Cad
         {
             AcApp.DocumentManager.DocumentToBeDeactivated += OnLeave;
             AcApp.DocumentManager.DocumentToBeDestroyed += OnLeave;
-            try { ApplyWatch(LayoutSettings.Load()); }
+            try { StartTracking(); }
             catch (System.Exception ex) { System.Diagnostics.Trace.WriteLine(ex); }
             try { ApplyRibbon(LayoutSettings.Load()); }
             catch (System.Exception ex) { System.Diagnostics.Trace.WriteLine(ex); }
@@ -23,10 +23,10 @@ namespace DimLayout.Cad
             try { Commands.UpdateCommand.OnStartup(); }
             catch (System.Exception ex) { System.Diagnostics.Trace.WriteLine(ex); }
         }
-        /// <summary>設定儲存後呼叫, 使自動重排的開關和功能區的語言立即生效。</summary>
-        internal static void OnSettingsChanged(LayoutSettings s) { ApplyWatch(s); ApplyRibbon(s); }
-        /// <summary>由第 5 階段的 LayoutWatcher 實作; 只編譯前幾階段時, 呼叫會被編譯器移除。</summary>
-        static partial void ApplyWatch(LayoutSettings s);
+        /// <summary>設定儲存後呼叫, 使功能區的語言立即生效。</summary>
+        internal static void OnSettingsChanged(LayoutSettings s) { ApplyRibbon(s); }
+        /// <summary>由第 5 階段的 MoveTracker 實作; 只編譯前幾階段時, 呼叫會被編譯器移除。</summary>
+        static partial void StartTracking();
         /// <summary>由第 5 階段的 RibbonHost 實作。</summary>
         static partial void ApplyRibbon(LayoutSettings s);
         public void Terminate() { }

@@ -396,25 +396,6 @@ namespace DimLayout.Tests
         [InlineData("auto", "en-US", "en")] [InlineData("zh-Hans", "en-US", "zh-Hans")] [InlineData("en", "zh-TW", "en")] [InlineData("??", "de-DE", "en")]
         public void Language_Resolve(string setting, string culture, string want) => Assert.Equal(want, Lang.Resolve(setting, culture));
 
-        // ---------- 圖面改動後自動重排 ----------
-        [Fact]
-        public void ChangeScope_OnlyNearbyDims()
-        {
-            var s = new Scene(); var set = new LayoutSettings();
-            T.Dim(s, P(0, 0), P(50, 0), 10);
-            T.Dim(s, P(0, 0), P(100, 0), 20);       // 與第一個同組
-            T.Dim(s, P(1000, 0), P(1050, 0), 10);   // 另一個視圖
-            var moved = new[] { new Box(10, -5, 20, 11) };
-            Assert.Equal(new[] { 0, 1 }, ChangeScope.Affected(s.Dims, new int[0], new[] { new Box(40, -1, 60, 0) }, false, set).OrderBy(x => x));
-            var far = new[] { new Box(49, 12, 51, 13) };   // 只在兩個標註的範圍之內
-            Assert.DoesNotContain(2, ChangeScope.Affected(s.Dims, new int[0], moved, true, set));
-            Assert.Empty(ChangeScope.Affected(s.Dims, new int[0], new[] { new Box(500, 0, 510, 10) }, true, set));
-            Assert.Equal(new[] { 1 }, ChangeScope.Affected(s.Dims, new[] { 1 }, new Box[0], false, set));
-            Assert.Equal(new[] { 0, 1 }, ChangeScope.Affected(s.Dims, new[] { 1 }, new Box[0], true, set).OrderBy(x => x));
-            Assert.True(ChangeScope.Region(s.Dims, new[] { 0 }, set).Intersects(far[0]));
-            Assert.False(ChangeScope.Region(s.Dims, new[] { 0 }, set).Intersects(new Box(900, 0, 901, 1)));
-        }
-
         // ---------- 效能 ----------
         /// <summary>多個零件, 每個上方有密集連續標註(部分文字放不下)、總尺寸和斜向標註。</summary>
         private static Scene Dense(int count, int seed, double k)
