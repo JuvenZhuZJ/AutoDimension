@@ -257,11 +257,14 @@ namespace DimLayout.Tests
             Assert.Equal("A", TextFit.StyleName("A_DL90", 100)); Assert.Equal("A_DL7", TextFit.StyleName("A_DL7", 100));
         }
 
-        [Theory]
-        [InlineData(2, 0, 9, true, SwitchReason.TooBig)] [InlineData(1, 5, 4, true, SwitchReason.TooBig)] [InlineData(0, 5, 4, true, SwitchReason.Mixed)]
-        [InlineData(1, 5, 4, false, SwitchReason.TooBig)] [InlineData(0, 5, 4, false, SwitchReason.None)]
-        [InlineData(0, 9, 0, true, SwitchReason.None)] [InlineData(0, 0, 9, true, SwitchReason.None)]
-        public void TextFit_WholeDrawingSwitch(int big, int small, int other, bool unify, SwitchReason want) => Assert.Equal(want, TextFit.Reason(big, small, other, unify));
+        [Fact]
+        public void TextFit_BiggerStyle()
+        {
+            Assert.Equal("大", TextFit.BiggerStyle(new[] { ("小", 9, 2.0), ("大", 1, 3.0) }));
+            Assert.Equal("中", TextFit.BiggerStyle(new[] { ("小", 9, 2.0), ("大", 1, 3.0), ("中", 5, 2.5) }));   // 較大的有幾個時取用得最多的
+            Assert.Equal("乙", TextFit.BiggerStyle(new[] { ("甲", 3, 2.0), ("乙", 5, 2.0) }));                   // 字高相同
+            Assert.Null(TextFit.BiggerStyle(new (string, int, double)[0]));
+        }
 
         [Fact]
         public void TextFit_OnlyWhenMoreThanShortDims()

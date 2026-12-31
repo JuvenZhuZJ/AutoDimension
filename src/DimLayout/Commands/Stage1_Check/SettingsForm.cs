@@ -16,7 +16,7 @@ namespace DimLayout.Commands
         private readonly CheckedListBox _list = new CheckedListBox { Dock = DockStyle.Fill, CheckOnClick = true, IntegralHeight = false };
         private readonly CheckBox _auto = new CheckBox { Text = Lang.T("啟動時自動檢查並安裝更新(每天一次)", "启动时自动检查并安装更新(每天一次)", "Check for and install updates at startup (once a day)"), AutoSize = true };
         private readonly CheckBox _narrow = new CheckBox { Text = Lang.T("文字放不下時略微收窄全部標註文字(不小於 80%)", "文字放不下时略微收窄全部标注文字(不小于 80%)", "Narrow all dimension text slightly when it doesn't fit (80% or more)"), AutoSize = true };
-        private readonly CheckBox _unify = new CheckBox { Text = Lang.T("部分標註已用上述樣式時, 詢問是否統一整張圖面", "部分标注已用上述样式时, 询问是否统一整张图纸", "Offer to unify the drawing when only some dimensions use that style"), AutoSize = true };
+        private readonly CheckBox _unify = new CheckBox { Text = Lang.T("圖面混用多個標註樣式時, 詢問是否統一", "图纸混用多个标注样式时, 询问是否统一", "Offer to unify a drawing that mixes dimension styles"), AutoSize = true };
         private readonly string _source;    // 更新來源不在視窗中顯示, 儲存時原樣寫回
         private readonly ComboBox _lang = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
         private static readonly string[] Codes = { Lang.Auto, Lang.Hant, Lang.Hans, Lang.En };

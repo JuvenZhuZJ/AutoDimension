@@ -5,9 +5,6 @@ using System.Text.RegularExpressions;
 
 namespace DimLayout.Core
 {
-    /// <summary>TooBig=有文字放不下; Mixed=圖面中已有標註使用較小樣式, 但其他標註還沒有。</summary>
-    public enum SwitchReason { None, TooBig, Mixed }
-
     /// <summary>判斷文字相對尺寸是否過大, 以便建議改用較小的標註樣式。</summary>
     public static class TextFit
     {
@@ -57,13 +54,18 @@ namespace DimLayout.Core
             return m.Success ? m.Groups[1].Value : name;
         }
 
-        /// <summary>一張圖面只用一個標註樣式, 因此要麼全部切換, 要麼都不切換。</summary>
-        /// <param name="bigInOther">文字放不下且還不是較小樣式的標註數。</param>
-        /// <param name="inSmall">整張圖面中已是較小樣式的標註數。</param>
-        /// <param name="inOther">整張圖面中其他樣式的標註數。</param>
-        /// <param name="unify">沒有文字放不下時, 是否仍要統一混用的樣式。</param>
-        public static SwitchReason Reason(int bigInOther, int inSmall, int inOther, bool unify) =>
-            bigInOther > 0 ? SwitchReason.TooBig : unify && inSmall > 0 && inOther > 0 ? SwitchReason.Mixed : SwitchReason.None;
+        /// <summary>
+        /// 統一混用的樣式時先試哪一個: 排除字高最小的樣式後, 用得最多的一個; 字高都相同時取用得最多的。
+        /// </summary>
+        /// <param name="styles">圖面中使用的樣式: 名稱、標註數、實際字高。</param>
+        public static string BiggerStyle(IEnumerable<(string name, int count, double height)> styles)
+        {
+            var all = styles.ToList();
+            if (all.Count == 0) return null;
+            double min = all.Min(x => x.height) * 1.001;
+            var big = all.Where(x => x.height > min).ToList();
+            return (big.Count > 0 ? big : all).OrderByDescending(x => x.count).ThenByDescending(x => x.height).ThenBy(x => x.name, StringComparer.Ordinal).First().name;
+        }
 
         /// <summary>比較兩個標註顯示的內容是否相同: 忽略字高、對齊等格式碼和分數線的樣式, 不忽略數字、單位、字首字尾。</summary>
         public static bool SameText(string a, string b) => Plain(a) == Plain(b);

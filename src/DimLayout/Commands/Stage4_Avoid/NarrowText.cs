@@ -13,7 +13,8 @@ namespace DimLayout.Commands
     internal static class NarrowText
     {
         /// <summary>返回 true 表示字寬有變化, 呼叫者需要重新讀取場景。</summary>
-        public static bool Apply(Session s, bool lockedToo = false)
+        /// <param name="quiet">試算時不輸出訊息。</param>
+        public static bool Apply(Session s, bool lockedToo = false, bool quiet = false)
         {
             var dims = new List<(ObjectId id, string style, int now)>(); var models = new List<(DimModel, int)>();
             var layers = new Dictionary<ObjectId, bool>(); var reader = new DimReader(s.Db, s.Set);
@@ -42,6 +43,7 @@ namespace DimLayout.Commands
                 if (!styles.TryGetValue(name, out ObjectId target)) styles[name] = target = Style(s, name, width);
                 if (!target.IsNull && DimEditor.SetTextStyle(s, id, target)) n++; else failed++;
             }
+            if (quiet) return n > 0;
             if (n > 0)
                 s.Print(width == 100 ? Lang.T($"{n} 個標註的文字恢復原字寬。", $"{n} 个标注的文字恢复原字宽。", $"Text of {n} dimension(s) restored to full width.")
                     : Lang.T($"整張圖面 {n} 個標註的文字收窄到 {width}%。", $"整张图纸 {n} 个标注的文字收窄到 {width}%。", $"Text of {n} dimension(s) across the drawing narrowed to {width}% width."));
