@@ -54,13 +54,10 @@ namespace DimLayout.Commands
             p = Panel(tab, "SETTINGS", Lang.T("設定", "设置", "Settings"));
             p.Items.Add(Button(command, "DLSET", IconSet, true, Lang.T("設定", "设置", "Settings"),
                 Lang.T("間距、障礙圖層、語言和更新方式。", "间距、障碍图层、语言和更新方式。", "Spacing, obstacle layers, language and updates.")));
-            rows = new RibbonRowPanel();
-            rows.Items.Add(Button(command, "DLWATCH", IconWatch, false, Lang.T("自動重排", "自动重排", "Auto Re-layout"),
+            p.Items.Add(Button(command, "DLWATCH", IconWatch, true, Lang.T("自動\n重排", "自动\n重排", "Auto\nRe-layout"),
                 Lang.T("選擇圖面改動後是否自動重排標註。", "选择图纸改动后是否自动重排标注。", "Choose whether dimensions are re-laid out after the drawing changes.")));
-            rows.Items.Add(new RibbonRowBreak());
-            rows.Items.Add(Button(command, "DLUPDATE", IconUpdate, false, Lang.T("檢查更新", "检查更新", "Check for Updates"),
-                Lang.T("立即檢查外掛的新版本。", "立即检查插件的新版本。", "Check for a new version of the add-in now.")));
-            p.Items.Add(rows);
+            p.Items.Add(Button(command, "DLUPDATE", IconUpdate, true, Lang.T("更新", "更新", "Update"),
+                Lang.T("檢查並安裝外掛的新版本, 重新啟動 AutoCAD 後生效。", "检查并安装插件的新版本, 重启 AutoCAD 后生效。", "Check for a new version and install it. It takes effect after AutoCAD restarts.")));
             return tab;
         }
 

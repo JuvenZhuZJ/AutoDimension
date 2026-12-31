@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <!-- 唯一的版本號來源。發布新版本前先加大它, 自動更新只升級、不降級 -->
-    <Version>1.2.1</Version>
+    <Version>1.2.2</Version>
     <Company>DimLayout</Company>
     <Product>DimLayout 標註自動排版</Product>
   </PropertyGroup>

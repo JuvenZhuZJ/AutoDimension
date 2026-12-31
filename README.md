@@ -143,13 +143,13 @@ C:\Users\使用者名稱\AppData\Roaming\Autodesk\ApplicationPlugins\DimLayout.b
 
 用安裝程式(或手動複製 bundle)安裝一次即可, 以後不需要再下載安裝包。
 
-- 啟動 AutoCAD 時在背景檢查 GitHub Releases, 成功檢查後 24 小時內不再檢查; 也可隨時輸入 `DLUPDATE`。
+- 啟動 AutoCAD 時在背景檢查 GitHub Releases, 成功檢查後 24 小時內不再檢查; 也可隨時按功能區的「更新」按鈕(即 `DLUPDATE`), 完成後會彈出結果。
 - 新版本裝進 bundle 內單獨的版本目錄, **重新啟動 AutoCAD 後生效**。下載或驗證失敗時繼續用舊版本。
 - 可在 `DLSET` 關閉自動更新, 或把更新來源改成共享資料夾, 如 `\\server\share\DimLayout\update.xml`。
 - 用 `NETLOAD` 手動載入時只提示有新版本, 不會安裝。
 - 新版本有問題時: 關閉 AutoCAD, 在 bundle 資料夾中用 `PackageContents.xml.bak` 覆蓋 `PackageContents.xml`, 退回上一版; 並在 `DLSET` 中關閉自動更新, 否則會再次升級。
 
-**發布新版本:** 加大 `Directory.Build.props` 中的 `Version`, 合併後推送同名標籤(如 `v1.0.1`)。`.github/workflows/release.yml` 會測試、編譯並發布。
+**發布新版本:** 加大 `Directory.Build.props` 中的 `Version`, 合併後推送同名標籤(如 `v1.0.1`)。`.github/workflows/release.yml` 會測試、編譯並發布; 平時推送分支只測試、編譯和試裝, 不發布。
 
 ```bash
 git tag v1.0.1

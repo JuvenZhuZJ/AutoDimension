@@ -63,7 +63,7 @@ namespace DimLayout.Core
 
         public UpdateStatus Run()
         {
-            if (_source.Length == 0) throw new InvalidOperationException(Lang.T("沒有設定更新來源", "没有设置更新來源", "No update source is set"));
+            if (_source.Length == 0) throw new InvalidOperationException(Lang.T("沒有設定更新來源", "没有设置更新来源", "No update source is set"));
             UpdateManifest m = UpdateManifest.Parse(System.Text.Encoding.UTF8.GetString(Fetch(_source)).TrimStart('\uFEFF'));
             Latest = m.Version;
             if (m.Version <= _current) return UpdateStatus.UpToDate;
@@ -145,14 +145,16 @@ namespace DimLayout.Core
                 return File.ReadAllBytes(src);
             }
             if (!src.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException(Lang.T("更新來源只允許 https 地址或檔案路徑", "更新來源只允许 https 地址或文件路径", "The update source must be an https address or a file path"));
+                throw new InvalidOperationException(Lang.T("更新來源只允許 https 地址或檔案路徑", "更新来源只允许 https 地址或文件路径", "The update source must be an https address or a file path"));
             using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60), MaxResponseContentBufferSize = MaxBytes })
             {
                 http.DefaultRequestHeaders.UserAgent.ParseAdd("DimLayout-Updater");
                 using (HttpResponseMessage r = http.GetAsync(src).GetAwaiter().GetResult())
                 {
+                    if (r.StatusCode == System.Net.HttpStatusCode.NotFound)
+                        throw new InvalidOperationException(Lang.T("更新來源還沒有發布任何版本", "更新来源还没有发布任何版本", "no release has been published at the update source yet"));
                     r.EnsureSuccessStatusCode();
-                    if (r.RequestMessage.RequestUri.Scheme != "https") throw new InvalidOperationException(Lang.T("更新來源被重新導向到非 https 地址", "更新來源被重新導向到非 https 地址", "The update source redirected to a non-https address"));
+                    if (r.RequestMessage.RequestUri.Scheme != "https") throw new InvalidOperationException(Lang.T("更新來源被重新導向到非 https 地址", "更新来源被重定向到非 https 地址", "The update source redirected to a non-https address"));
                     return r.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult();
                 }
             }

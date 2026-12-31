@@ -20,6 +20,7 @@ namespace DimLayout.Commands
     {
         private static readonly ConcurrentQueue<string> Messages = new ConcurrentQueue<string>();
         private static int _running;
+        private static volatile bool _manual;
         private static readonly Assembly Self = typeof(UpdateCommand).Assembly;
         private static string StampFile => Path.Combine(Path.GetDirectoryName(LayoutSettings.DefaultPath), "last-update-check");
 
@@ -51,6 +52,7 @@ namespace DimLayout.Commands
         private static bool Start(string source, bool manual)
         {
             if (Interlocked.Exchange(ref _running, 1) == 1) return false;
+            _manual = manual;
             AcApp.Idle += Flush;
             Task.Run(() =>
             {
@@ -85,8 +87,12 @@ namespace DimLayout.Commands
             bool done = Volatile.Read(ref _running) == 0;
             var doc = AcApp.DocumentManager.MdiActiveDocument;
             if (doc == null) return;
-            while (Messages.TryDequeue(out string m)) { doc.Editor.WriteMessage("\n" + m + "\n"); doc.Editor.PostCommandPrompt(); }
-            if (done) AcApp.Idle -= Flush;
+            string last = null;
+            while (Messages.TryDequeue(out string m)) { last = m; doc.Editor.WriteMessage("\n" + m + "\n"); doc.Editor.PostCommandPrompt(); }
+            if (!done) return;
+            AcApp.Idle -= Flush;
+            // 按鈕觸發的更新用對話框告知結果; 啟動時的自動檢查只寫命令列, 不打斷工作
+            if (_manual && last != null) AcApp.ShowAlertDialog(last);
         }
     }
 }

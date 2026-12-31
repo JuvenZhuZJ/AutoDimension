@@ -95,11 +95,11 @@ Section "DimLayout"
   SetOverwrite try
   ClearErrors
   SetOutPath "${BUNDLE}\Contents\${VERSION}\net48"
-  File "${DIST}/DimLayout.bundle/Contents/${VERSION}/net48/DimLayout.dll"
+  File "${DIST}\DimLayout.bundle\Contents\${VERSION}\net48\DimLayout.dll"
   SetOutPath "${BUNDLE}\Contents\${VERSION}\net8.0-windows"
-  File "${DIST}/DimLayout.bundle/Contents/${VERSION}/net8.0-windows/DimLayout.dll"
+  File "${DIST}\DimLayout.bundle\Contents\${VERSION}\net8.0-windows\DimLayout.dll"
   SetOutPath "${BUNDLE}\Contents\${VERSION}\net10.0-windows"
-  File "${DIST}/DimLayout.bundle/Contents/${VERSION}/net10.0-windows/DimLayout.dll"
+  File "${DIST}\DimLayout.bundle\Contents\${VERSION}\net10.0-windows\DimLayout.dll"
   ; 最後才寫入 PackageContents.xml, 中途失敗時舊版本仍可使用
   ${IfNot} ${Errors}
     SetOutPath "${BUNDLE}"
