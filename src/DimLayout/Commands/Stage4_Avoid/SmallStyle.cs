@@ -18,7 +18,7 @@ namespace DimLayout.Commands
     {
         /// <summary>
         /// 返回 true 表示已切換: 此時 s.Scene 已重新讀取, 仍只處理選中的標註(包括鎖定圖層上的),
-        /// 呼叫者應接著用 Respace 排目前空間。必須在此之後才建立 DimEditor。
+        /// 呼叫者應接著排目前空間(DLAVOID 用 Respace, DLAUTO 用完整整理)。必須在此之後才建立 DimEditor。
         /// </summary>
         public static bool Offer(Session s)
         {

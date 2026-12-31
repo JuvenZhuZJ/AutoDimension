@@ -91,6 +91,30 @@ namespace DimLayout.Tests
             Assert.All(before.Zip(s.Dims, (a, d) => (a - d.LinePt).Length), x => Assert.InRange(x, 0, 1e-6));
         }
 
+        /// <summary>很短的標註, 文字在箭頭外很遠或離標註線太遠、或在非慣用側: 整理後緊靠自己的箭頭, 並在慣用側。</summary>
+        [Theory]
+        [InlineData(false, 0)] [InlineData(true, 0)] [InlineData(false, 1)] [InlineData(true, 1)] [InlineData(false, 2)] [InlineData(true, 2)]
+        public void ShortDims_TextCloseToOwnArrows_OnUsualSide(bool vertical, int cad)
+        {
+            foreach (bool switched in new[] { false, true })
+                foreach (bool low in new[] { true, false })
+                    foreach (double far in new[] { 1, 3, 6 })
+                        foreach (double side in new[] { 1.3, 1.8, 2.4, -1.3, -2.2 })
+                        {
+                            var s = new Scene();
+                            double line = vertical ? -6 : 6;       // 板的左側, 或上方
+                            DimModel d = Dim(s, low ? 0 : 13, low ? 2 : 15, vertical, line, 0, low ? -far * H : 15 + far * H);
+                            Dim(s, low ? 2 : 0, low ? 15 : 13, vertical, line, 0);
+                            V2 up = vertical ? new V2(-1, 0) : new V2(0, 1);
+                            d.Text = new Obb(d.Text.C + up * ((side - 1.3) * H), d.Dir, d.Text.HW, d.Text.HH);
+                            Auto(s, switched, cad);
+                            RowText.Item t = RowText.Measure(s.Dims[0], d.Dir, up);
+                            double gap = low ? t.Lo - (t.Along + t.W) : t.Along - t.W - t.Hi;
+                            Assert.InRange(gap, 0, 0.5 * H);
+                            Assert.InRange(t.Side - t.R, 0, 0.6 * H);      // 慣用側, 靠近標註線
+                        }
+        }
+
         [Fact]
         public void UnselectedDimsStay()
         {

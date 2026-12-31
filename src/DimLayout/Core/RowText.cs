@@ -44,7 +44,7 @@ namespace DimLayout.Core
             return it;
         }
 
-        /// <summary>文字中心到標註線的慣用距離(向外為正)。目前位置已經合適時保留, 避免無謂的微小移動。</summary>
+        /// <summary>文字中心到標註線的慣用距離(向外為正)。目前位置已經合適(間隙與樣式相差不大)時保留, 避免無謂的微小移動。</summary>
         private static double HomeSide(Item it, V2 n)
         {
             DimModel d = it.Dim;
@@ -61,8 +61,8 @@ namespace DimLayout.Core
                     sign = Math.Sign(it.Side); break;
             }
             if (sign == 0) sign = 1;
-            if (beside && it.Side * sign >= it.R * 0.9) return it.Side;
-            return sign * (it.R + (d.TextOffset > 0 ? d.TextOffset : 0.25 * it.H));
+            double usual = it.R + (d.TextOffset > 0 ? d.TextOffset : 0.25 * it.H);
+            return it.Side * sign >= it.R * 0.9 && it.Side * sign <= usual + 0.25 * it.H ? it.Side : sign * usual;
         }
 
         /// <summary>文字是否已經離開自己的標註線, 看不出歸屬。</summary>
