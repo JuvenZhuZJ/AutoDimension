@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 模板: 0.0.0 在打包时替换为实际版本号。自动更新会改写 AppVersion 和 ModuleName -->
+<ApplicationPackage SchemaVersion="1.0" AppVersion="0.0.0" Name="DimLayout" Description="标注自动排版" Author="DimLayout" ProductCode="{6D0B7C1E-3A52-4F0E-9E57-2C1B8D4F7A90}">
+  <CompanyDetails Name="DimLayout" />
+  <Components Description="AutoCAD 2024">
+    <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R24.3" SeriesMax="R24.3" />
+    <ComponentEntry AppName="DimLayout" Version="0.0.0" ModuleName="./Contents/0.0.0/net48/DimLayout.dll" AppType=".Net" LoadOnAutoCADStartup="True" />
+  </Components>
+  <Components Description="AutoCAD 2025-2026">
+    <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R25.0" SeriesMax="R25.1" />
+    <ComponentEntry AppName="DimLayout" Version="0.0.0" ModuleName="./Contents/0.0.0/net8.0-windows/DimLayout.dll" AppType=".Net" LoadOnAutoCADStartup="True" />
+  </Components>
+</ApplicationPackage>

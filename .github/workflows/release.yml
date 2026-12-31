@@ -1,0 +1,26 @@
+# 推送 v1.2.3 形式的标签时: 测试、编译、打包并发布到 Releases, 已安装的插件即可自动更新
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet test tests/DimLayout.Tests
+      - run: dotnet build dist.proj
+      - name: 核对标签与版本号, 然后发布
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = ([xml](Get-Content dist/update.xml)).update.version
+          if ("v$v" -ne $env:GITHUB_REF_NAME) { throw "标签 $env:GITHUB_REF_NAME 与 Directory.Build.props 中的版本 $v 不一致" }
+          gh release create $env:GITHUB_REF_NAME dist/update.xml "dist/DimLayout-$v.zip" dist/DimLayout-bundle.zip --title "DimLayout $v" --generate-notes
+          if ($LASTEXITCODE -ne 0) { exit 1 }

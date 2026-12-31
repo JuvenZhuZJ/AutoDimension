@@ -1,0 +1,383 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using DimLayout.Core;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace DimLayout.Tests
+{
+    public class CoreTests
+    {
+        private readonly ITestOutputHelper _out;
+        public CoreTests(ITestOutputHelper o) => _out = o;
+        private static V2 P(double x, double y) => new V2(x, y);
+        private static List<Conflict> Detect(Scene s) => new OverlapEngine(s).DetectAll();
+
+        // ---------- 几何 ----------
+        [Fact]
+        public void RotatedBoxes_BoundingBoxesOverlapButBoxesDoNot()
+        {
+            V2 u = P(1, 1);
+            var a = new Obb(P(0, 0), u, 10, 1);
+            var b = new Obb(P(3, -3), u, 10, 1); // 平行错开 4.24, 大于半高之和 2
+            Assert.True(a.Box.Intersects(b.Box));
+            Assert.False(Geo.Overlap(a, b));
+            Assert.True(Geo.Overlap(a, b.Move(P(-2, 2))));
+        }
+
+        [Fact]
+        public void SegmentThroughBox()
+        {
+            var r = new Obb(P(0, 0), P(1, 1), 5, 1);
+            Assert.True(Geo.Overlap(r, new Seg(P(-10, 0), P(10, 0))));
+            Assert.True(Geo.Overlap(r, new Seg(P(0, 0), P(0.1, 0))));      // 完全在内
+            Assert.False(Geo.Overlap(r, new Seg(P(3, -3), P(6, 0))));      // 平行于长边且在外
+            Assert.False(Geo.Overlap(r, new Seg(P(3, 0), P(10, -7))));
+        }
+
+        [Fact]
+        public void ContinuedDimLines_TouchingEndsAreNotOverlap()
+        {
+            var a = new Seg(P(0, 0), P(10, 0));
+            Assert.False(Geo.LinesOverlap(a, new Seg(P(10, 0), P(20, 0)), 0.1, 0.1));
+            Assert.True(Geo.LinesOverlap(a, new Seg(P(8, 0), P(20, 0)), 0.1, 0.1));
+            Assert.True(Geo.LinesOverlap(a, new Seg(P(5, -5), P(5, 5)), 0.1, 0.1));
+            Assert.False(Geo.LinesOverlap(a, new Seg(P(5, 0), P(5, 5)), 0.1, 0.1)); // T 形接触
+        }
+
+        [Fact]
+        public void Grid_MatchesBruteForce()
+        {
+            var rnd = new Random(7);
+            var g = new SpatialGrid(5);
+            var all = new List<GridItem>();
+            for (int i = 0; i < 2000; i++)
+            {
+                V2 a = P(rnd.NextDouble() * 400 - 200, rnd.NextDouble() * 400 - 200);
+                double len = i % 50 == 0 ? 300 : 12;
+                V2 b = a + P(rnd.NextDouble() - 0.5, rnd.NextDouble() - 0.5) * len;
+                all.Add(i % 3 == 0 ? g.AddText(i, new Obb(a, b - a, 6, 2), true) : g.AddSegment(i, new Seg(a, b), LineKind.Tail, true));
+            }
+            foreach (GridItem it in all.Where((_, i) => i % 7 == 0).ToList()) { g.Remove(it); all.Remove(it); }
+            var res = new List<GridItem>();
+            for (int k = 0; k < 500; k++)
+            {
+                var r = new Obb(P(rnd.NextDouble() * 400 - 200, rnd.NextDouble() * 400 - 200), P(1, k), 8, 3);
+                bool Hit(GridItem i) => i.IsText ? Geo.Overlap(r, i.Obb) : Geo.Overlap(r, i.Seg);
+                g.Query(r.Box, res);
+                Assert.Equal(all.Where(Hit).Select(i => i.Owner).OrderBy(x => x), res.Where(Hit).Select(i => i.Owner).OrderBy(x => x));
+            }
+        }
+
+        // ---------- 侦测 ----------
+        [Fact]
+        public void Detect_FourKinds()
+        {
+            var s = new Scene();
+            T.Dim(s, P(0, 0), P(5, 0), 10);        // 文字比尺寸宽, 与邻居文字、尺寸界线重叠
+            T.Dim(s, P(5, 0), P(10, 0), 10);
+            T.Line(s, 0, 12, 10, 12);              // 图形穿过文字
+            T.Dim(s, P(100, 0), P(150, 0), 10);
+            T.Dim(s, P(120, 0), P(170, 0), 10);    // 标注线与上一条重合
+            var kinds = Detect(s).Select(c => c.Kind).Distinct().OrderBy(k => k);
+            Assert.Equal(new[] { ConflictKind.TextText, ConflictKind.TextLine, ConflictKind.TextGraphic, ConflictKind.LineLine }, kinds);
+        }
+
+        [Fact]
+        public void Detect_CleanContinuedChainHasNoOverlap()
+        {
+            var s = new Scene();
+            for (int i = 0; i < 10; i++) T.Dim(s, P(i * 30, 0), P(i * 30 + 30, 0), 10);
+            Assert.Empty(Detect(s));
+        }
+
+        [Fact]
+        public void Detect_OnlyReportsPairsTouchingSelection()
+        {
+            var s = new Scene();
+            T.Dim(s, P(0, 0), P(50, 0), 10, target: false);
+            T.Dim(s, P(0, 0), P(50, 0), 10, target: false);
+            Assert.Empty(Detect(s));
+            T.Dim(s, P(0, 0), P(50, 0), 10);
+            Assert.NotEmpty(Detect(s));
+        }
+
+        // ---------- 对齐 ----------
+        [Theory]
+        [InlineData(0)] [InlineData(37)] [InlineData(90)] [InlineData(143)]
+        public void Align_MovesOnlyParallelDimsAlongNormal(double deg)
+        {
+            double a = deg * Math.PI / 180;
+            var s = new Scene();
+            DimModel b = T.Dim(s, P(0, 0), P(50, 0).Rotate(a), 10);
+            T.Dim(s, P(50, 0).Rotate(a), P(100, 0).Rotate(a), 17);
+            T.Dim(s, P(100, 0).Rotate(a), P(50, 0).Rotate(a), 3);                 // 点序相反, 位于另一侧
+            T.Dim(s, P(0, 0), P(50, 0).Rotate(a + 0.3), 10);                      // 不平行
+            List<LineShift> sh = AlignPlanner.ToLine(s.Dims.Skip(1), b.Dir, b.LinePt, out int skipped);
+            Assert.Equal(1, skipped);
+            Assert.Equal(2, sh.Count);
+            foreach (LineShift k in sh)
+            {
+                DimModel d = s.Dims[k.Dim];
+                Assert.Equal(0, k.Delta.Dot(d.Dir), 6);
+                Assert.Equal(0, (d.LinePt + k.Delta - b.LinePt).Dot(b.Dir.Perp), 6);
+            }
+        }
+
+        // ---------- 整理 ----------
+        [Theory]
+        [InlineData(0, 1)] [InlineData(30, 1)] [InlineData(90, 20)] [InlineData(217, 20)]
+        public void Arrange_SmallInsideTotalOutside(double deg, double scale)
+        {
+            double a = deg * Math.PI / 180;
+            V2 R(double x, double y) => P(x, y).Rotate(a) * scale;
+            var s = new Scene();
+            void Ln(double x0, double y0, double x1, double y1) { V2 p = R(x0, y0), q = R(x1, y1); T.Line(s, p.X, p.Y, q.X, q.Y); }
+            Ln(0, 0, 200, 0); Ln(0, -50, 200, -50);
+            Ln(80, 0, 80, 3); Ln(80, 3, 120, 3); Ln(120, 3, 120, 0);     // 图形上有 3mm 高的凸起
+            Ln(-100, 200, 300, 200);                                       // 远处图框
+            DimModel total = T.Dim(s, R(0, 0), R(200, 0), 5 * scale, 10 * scale, 3.5 * scale, scale);
+            DimModel c1 = T.Dim(s, R(0, 0), R(60, 0), 23 * scale, 10 * scale, 3.5 * scale, scale);
+            DimModel c2 = T.Dim(s, R(60, 0), R(200, 0), 23 * scale, 10 * scale, 3.5 * scale, scale);
+            DimModel h1 = T.Dim(s, R(60, 0), R(80, 0), 31 * scale, 10 * scale, 3.5 * scale, scale);
+            DimModel below = T.Dim(s, R(0, -50), R(200, -50), -4 * scale, 10 * scale, 3.5 * scale, scale);
+            var e = new OverlapEngine(s);
+            T.Shift(s, ArrangePlanner.Plan(s.Dims, e, new LayoutSettings()).Shifts);
+            double V(DimModel d) => s.Dims[d.Index].LinePt.Rotate(-a).Y / scale;
+            Assert.Equal(13, V(h1), 6);     // 凸起 3 + 首排 10
+            Assert.Equal(21, V(c1), 6);
+            Assert.Equal(21, V(c2), 6);     // 连续标注保持在同一排
+            Assert.Equal(29, V(total), 6);
+            Assert.Equal(-60, V(below), 6); // 另一侧独立成组
+        }
+
+        [Fact]
+        public void Arrange_SeparatesViews()
+        {
+            var s = new Scene();
+            T.Dim(s, P(0, 0), P(100, 0), 30);
+            T.Dim(s, P(0, -300), P(100, -300), 5);
+            ArrangeResult r = ArrangePlanner.Plan(s.Dims, new OverlapEngine(s), new LayoutSettings());
+            Assert.Equal(2, r.Clusters);
+            T.Shift(s, r.Shifts);
+            Assert.Equal(10, s.Dims[0].LinePt.Y, 6);
+            Assert.Equal(-290, s.Dims[1].LinePt.Y, 6);
+        }
+
+        [Fact]
+        public void Arrange_IsIdempotent()
+        {
+            var s = new Scene();
+            T.Dim(s, P(0, 0), P(100, 0), 7); T.Dim(s, P(0, 0), P(40, 0), 9); T.Dim(s, P(20, 0), P(70, 0), 12);
+            T.Shift(s, ArrangePlanner.Plan(s.Dims, new OverlapEngine(s), new LayoutSettings()).Shifts);
+            Assert.Empty(ArrangePlanner.Plan(s.Dims, new OverlapEngine(s), new LayoutSettings()).Shifts);
+            Assert.Empty(AlignPlanner.SnapRows(s.Dims, new LayoutSettings()));
+        }
+
+        // ---------- 避让 ----------
+        [Theory]
+        [InlineData(0)] [InlineData(33)] [InlineData(90)]
+        public void Avoid_SlidesTextAlongLine(double deg)
+        {
+            double a = deg * Math.PI / 180;
+            var s = new Scene();
+            DimModel d = T.Dim(s, P(0, 0), P(100, 0).Rotate(a), 10);
+            V2 p = P(48, -5).Rotate(a), q = P(48, 40).Rotate(a);
+            T.Line(s, p.X, p.Y, q.X, q.Y);
+            AvoidResult r = T.Solve(s);
+            Assert.Equal((1, 0), (r.Before, r.After));
+            Assert.Equal(1, r.Used[Strategy.SlideText]);
+            V2 shift = s.Dims[0].Text.C - d.Text.C;
+            Assert.Equal(0, shift.Dot(d.Dir.Perp), 6);
+            // 理论最小位移: 半宽 5 + 间隙 1 - 线到中心的距离 2 = 4
+            Assert.InRange(shift.Dot(d.Dir), 4 - 1e-6, 4.1);
+        }
+
+        [Fact]
+        public void Avoid_FlipsWhenLineRunsAlongText()
+        {
+            var s = new Scene();
+            T.Dim(s, P(0, 0), P(100, 0), 10);
+            T.Line(s, -50, 12, 150, 12);
+            AvoidResult r = T.Solve(s);
+            Assert.Equal(0, r.After);
+            Assert.Equal(1, r.Used[Strategy.FlipSide]);
+            Assert.True(s.Dims[0].Text.C.Y < 10);
+        }
+
+        [Fact]
+        public void Avoid_OffsetsDimLineForLineLineOverlap()
+        {
+            var s = new Scene();
+            T.Dim(s, P(0, 0), P(50, 0), 10, movable: false);
+            T.Dim(s, P(20, 0), P(90, 0), 10);
+            AvoidResult r = T.Solve(s);
+            Assert.Equal(0, r.After);
+            Assert.True(r.Used.ContainsKey(Strategy.OffsetLine));
+            Assert.Equal(P(20, 0).X, s.Dims[1].P1.X);
+        }
+
+        [Fact]
+        public void Avoid_UsesLeaderAsLastResort()
+        {
+            var s = new Scene();
+            // 上下两侧以及外移方向都是密集线, 只有更远处有空白
+            T.Dim(s, P(0, 0), P(100, 0), 10);
+            for (double y = 5; y <= 24; y += 1) T.Line(s, -100, y, 200, y);
+            var set = new LayoutSettings { MaxMove = 25 };
+            var ap = new FakeApplier();
+            AvoidResult r = T.Solve(s, set, ap);
+            Assert.Equal(0, r.After);
+            Assert.Equal(1, r.Used.Values.Sum());
+            Assert.True((s.Dims[0].Text.C - P(50, 12.35)).Length <= 25 + 1e-6);
+        }
+
+        [Fact]
+        public void Avoid_UnsolvableStaysInPlace()
+        {
+            var s = new Scene();
+            DimModel d = T.Dim(s, P(0, 0), P(100, 0), 10);
+            for (double y = -60; y <= 80; y += 2) T.Line(s, -100, y, 200, y);
+            AvoidResult r = T.Solve(s);
+            Assert.Equal(r.Before, r.After);
+            Assert.Empty(r.Moved);
+            Assert.Same(d, s.Dims[0]);
+        }
+
+        [Fact]
+        public void Avoid_NeverMovesLockedOrUnselected()
+        {
+            var s = new Scene();
+            DimModel d = T.Dim(s, P(0, 0), P(50, 0), 10, movable: false);
+            T.Line(s, 25, 0, 25, 30);
+            T.Solve(s);
+            Assert.Same(d, s.Dims[0]);
+        }
+
+        private sealed class Liar : FakeApplier // AutoCAD 实际没有按要求移动
+        {
+            public override DimModel Apply(DimModel o, Move m) { Applied++; return o; }
+        }
+        [Fact]
+        public void Avoid_RejectsWhenRealGeometryStillOverlaps()
+        {
+            var s = new Scene();
+            DimModel d = T.Dim(s, P(0, 0), P(100, 0), 10);
+            T.Line(s, 48, 0, 48, 40);
+            var ap = new Liar();
+            AvoidResult r = T.Solve(s, null, ap);
+            Assert.Equal(0, ap.Accepted);
+            Assert.Equal(ap.Applied, ap.Rejected);
+            Assert.InRange(ap.Applied, 1, 12);
+            Assert.Equal(1, r.After);
+            Assert.Same(d, s.Dims[0]);
+        }
+
+        [Fact]
+        public void Avoid_AngularSlidesOnArc()
+        {
+            var s = new Scene();
+            var d = new DimModel { Kind = DimKind.Angular, Movable = true, Target = true, TextHeight = 3.5, HasText = true, Radius = 50,
+                Text = new Obb(P(52.5, 0), P(0, 1), 5, 1.75) };
+            foreach (Seg g in Geo.FlattenArc(P(0, 0), 50, -0.7, 0.7)) d.Lines.Add(new DimSeg(g, LineKind.DimLine));
+            s.Dims.Add(d);
+            T.Line(s, 45, 0.5, 70, 0.5);
+            Assert.Equal(0, T.Solve(s).After);
+            Assert.Equal(52.5, s.Dims[0].Text.C.Length, 6);
+        }
+
+        [Theory]
+        [InlineData(1)] [InlineData(20)]
+        public void Avoid_RandomDense_InvariantsHold(double k)
+        {
+            for (int seed = 0; seed < 15; seed++)
+            {
+                Scene s = Dense(80, seed, k);
+                DimModel[] before = s.Dims.ToArray();
+                HashSet<Conflict> old = Detect(s).ToHashSet();
+                var set = new LayoutSettings();
+                AvoidResult r = T.Solve(s, set);
+                Assert.True(r.After <= r.Before);
+                Assert.All(r.Remaining, c => Assert.Contains(c, old)); // 不产生新的重叠
+                for (int i = 0; i < before.Length; i++)
+                {
+                    Assert.Equal(before[i].P1, s.Dims[i].P1);
+                    Assert.Equal(before[i].P2, s.Dims[i].P2);
+                    Assert.True((s.Dims[i].Text.C - before[i].Text.C).Length <= set.MaxMove * k + 1e-6);
+                }
+            }
+        }
+
+        // ---------- 设置 ----------
+        [Fact]
+        public void Settings_RoundTripAndFallback()
+        {
+            string f = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".xml");
+            try
+            {
+                new LayoutSettings { TextGap = 2.5, ObstacleLayers = "*,~轴线" }.Save(f);
+                LayoutSettings s = LayoutSettings.Load(f);
+                Assert.Equal((2.5, "*,~轴线"), (s.TextGap, s.ObstacleLayers));
+                File.WriteAllText(f, "坏文件");
+                Assert.Equal(1.0, LayoutSettings.Load(f).TextGap);
+            }
+            finally { File.Delete(f); }
+        }
+
+        [Theory]
+        [InlineData("*", "任意", true)] [InlineData("*,~DEFPOINTS", "Defpoints", false)] [InlineData("零件*,孔?", "零件-1", true)]
+        [InlineData("零件*,孔?", "孔12", false)] [InlineData("~轴线", "零件", true)] [InlineData("A.B", "AxB", false)]
+        public void Settings_LayerMatch(string pat, string layer, bool ok) =>
+            Assert.Equal(ok, new LayoutSettings { ObstacleLayers = pat }.LayerMatches(layer));
+
+        // ---------- 性能 ----------
+        /// <summary>多个零件, 每个上方有密集连续标注(部分文字放不下)、总尺寸和斜向标注。</summary>
+        private static Scene Dense(int count, int seed, double k)
+        {
+            var rnd = new Random(seed);
+            var s = new Scene();
+            for (int part = 0; s.Dims.Count < count; part++)
+            {
+                double ox = part % 10 * 500 * k, oy = part / 10 * 300 * k, x = 0;
+                double ang = part % 3 == 2 ? 0.5 : 0;
+                V2 R(double a, double b) => P(ox, oy) + P(a * k, b * k).Rotate(ang);
+                while (x < 300 && s.Dims.Count < count - 1)
+                {
+                    double w = 5 + rnd.NextDouble() * 35;
+                    T.Dim(s, R(x, 0), R(x + w, 0), 10 * k, 9 * k, 3.5 * k, k);
+                    V2 a = R(x, -40), b = R(x, rnd.NextDouble() < 0.2 ? 14 : 0);
+                    T.Line(s, a.X, a.Y, b.X, b.Y);
+                    x += w;
+                }
+                T.Dim(s, R(0, 0), R(x, 0), 14 * k, 9 * k, 3.5 * k, k);
+                V2 p = R(0, 0), q = R(x, 0);
+                T.Line(s, p.X, p.Y, q.X, q.Y);
+            }
+            return s;
+        }
+
+        [Fact]
+        public void Performance_1000Dims()
+        {
+            Scene s = Dense(1000, 1, 1);
+            var rnd = new Random(2);
+            for (int i = 0; i < 50000; i++)
+            {
+                double x = rnd.NextDouble() * 5000, y = rnd.NextDouble() * 1200 - 300;
+                if ((y + 45) % 300 > 45 && (y + 45) % 300 < 90) continue;
+                T.Line(s, x, y, x + rnd.NextDouble() * 20, y + rnd.NextDouble() * 20);
+            }
+            var w = Stopwatch.StartNew();
+            int n = Detect(s).Count;
+            long t1 = w.ElapsedMilliseconds; w.Restart();
+            AvoidResult r = T.Solve(s);
+            long t2 = w.ElapsedMilliseconds;
+            _out.WriteLine($"标注 {s.Dims.Count}, 障碍 {s.Obstacles.Count}; 侦测 {n} 处 {t1} ms; 避让 {r.Before}->{r.After}, {r.Iterations} 轮 {t2} ms; "
+                + string.Join(", ", r.Used.Select(u => $"{u.Key}={u.Value}")));
+            Assert.True(t1 + t2 < 20000);
+        }
+    }
+}

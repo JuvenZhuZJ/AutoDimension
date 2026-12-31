@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- net48: AutoCAD 2024(主要目标)。net8.0-windows: AutoCAD 2025/2026(仅验证过编译) -->
+    <TargetFrameworks>net48;net8.0-windows</TargetFrameworks>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <PlatformTarget>x64</PlatformTarget>
+    <AssemblyName>DimLayout</AssemblyName>
+    <RootNamespace>DimLayout</RootNamespace>
+    <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- 分阶段编译: 1 侦测+设置, 2 +对齐, 3 +整理, 4 +避让, 5 +一键处理(默认, 完整功能) -->
+    <Stage Condition="'$(Stage)' == ''">5</Stage>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="Commands/Stage2_Align/**" Condition="$(Stage) &lt; 2" />
+    <Compile Remove="Commands/Stage3_Arrange/**" Condition="$(Stage) &lt; 3" />
+    <Compile Remove="Commands/Stage4_Avoid/**" Condition="$(Stage) &lt; 4" />
+    <Compile Remove="Commands/Stage5_Auto/**" Condition="$(Stage) &lt; 5" />
+  </ItemGroup>
+
+  <!-- Autodesk 官方 NuGet 引用包。ExcludeAssets=runtime: 不把 AutoCAD 的 DLL 复制到输出目录 -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <PackageReference Include="AutoCAD.NET" Version="24.3.0" ExcludeAssets="runtime" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.Net.Http" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net8.0-windows'">
+    <PackageReference Include="AutoCAD.NET" Version="25.0.1" ExcludeAssets="runtime" />
+  </ItemGroup>
+</Project>

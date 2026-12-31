@@ -1,0 +1,34 @@
+<Project DefaultTargets="Dist">
+  <!-- 打包: dotnet build dist.proj
+       dist/DimLayout.bundle          首次安装用, 复制到 %AppData%\Autodesk\ApplicationPlugins
+       dist/DimLayout-bundle.zip      同上, 压缩版
+       dist/update.xml + DimLayout-版本.zip   自动更新用, 放到更新源 -->
+  <Import Project="Directory.Build.props" />
+  <PropertyGroup>
+    <Out>$(MSBuildThisFileDirectory)dist/</Out>
+    <Bin>$(MSBuildThisFileDirectory)src/DimLayout/bin/Release/</Bin>
+    <Bundle>$(Out)DimLayout.bundle/</Bundle>
+    <Pkg>DimLayout-$(Version).zip</Pkg>
+  </PropertyGroup>
+  <Target Name="Dist">
+    <RemoveDir Directories="$(Out)" />
+    <MSBuild Projects="src/DimLayout/DimLayout.csproj" Targets="Restore" Properties="Configuration=Release;_R=1" />
+    <MSBuild Projects="src/DimLayout/DimLayout.csproj" Targets="Rebuild" Properties="Configuration=Release" />
+    <Copy SourceFiles="$(Bin)net48/DimLayout.dll" DestinationFolder="$(Out)pkg/net48" />
+    <Copy SourceFiles="$(Bin)net8.0-windows/DimLayout.dll" DestinationFolder="$(Out)pkg/net8.0-windows" />
+    <Copy SourceFiles="$(Bin)net48/DimLayout.dll" DestinationFolder="$(Bundle)Contents/$(Version)/net48" />
+    <Copy SourceFiles="$(Bin)net8.0-windows/DimLayout.dll" DestinationFolder="$(Bundle)Contents/$(Version)/net8.0-windows" />
+    <WriteLinesToFile File="$(Bundle)PackageContents.xml" Overwrite="true" Encoding="utf-8"
+      Lines="$([MSBuild]::Escape($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)bundle/PackageContents.xml').Replace('0.0.0','$(Version)'))))" />
+    <ZipDirectory SourceDirectory="$(Out)pkg" DestinationFile="$(Out)$(Pkg)" />
+    <MakeDir Directories="$(Out)tmp" />
+    <ItemGroup><BundleFiles Include="$(Bundle)**/*" /></ItemGroup>
+    <Copy SourceFiles="@(BundleFiles)" DestinationFolder="$(Out)tmp/DimLayout.bundle/%(RecursiveDir)" />
+    <ZipDirectory SourceDirectory="$(Out)tmp" DestinationFile="$(Out)DimLayout-bundle.zip" />
+    <GetFileHash Files="$(Out)$(Pkg)" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="Sha" /></GetFileHash>
+    <WriteLinesToFile File="$(Out)update.xml" Overwrite="true" Encoding="utf-8"
+      Lines="&lt;update version=&quot;$(Version)&quot; package=&quot;$(Pkg)&quot; sha256=&quot;$(Sha)&quot; /&gt;" />
+    <RemoveDir Directories="$(Out)pkg;$(Out)tmp" />
+    <Message Importance="high" Text="已打包 $(Version) 到 $(Out)" />
+  </Target>
+</Project>

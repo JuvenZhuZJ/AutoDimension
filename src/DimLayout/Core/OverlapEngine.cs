@@ -1,0 +1,179 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace DimLayout.Core
+{
+    public enum ConflictKind { TextText, TextLine, TextGraphic, LineLine }
+
+    /// <summary>
+    /// 一处重叠。同一对对象的同类重叠只计一次。
+    /// TextLine: A 是文字所属标注, B 是线条所属标注(可以是同一标注的尺寸界线)。
+    /// TextGraphic: B 是障碍物下标。其余两类 A 小于 B。
+    /// </summary>
+    public readonly struct Conflict : IEquatable<Conflict>
+    {
+        public readonly ConflictKind Kind; public readonly int A, B;
+        public Conflict(ConflictKind k, int a, int b) { Kind = k; A = a; B = b; }
+        public bool Equals(Conflict o) => Kind == o.Kind && A == o.A && B == o.B;
+        public override bool Equals(object o) => o is Conflict c && Equals(c);
+        public override int GetHashCode() => (((int)Kind * 397) ^ A) * 7919 ^ B;
+
+        /// <summary>这处重叠是否由标注 d 的文字造成(可通过移动 d 的文字解决)。</summary>
+        public bool InvolvesTextOf(int d) =>
+            Kind == ConflictKind.TextText ? (A == d || B == d) : Kind != ConflictKind.LineLine && A == d;
+    }
+
+    /// <summary>重叠侦测引擎。静态障碍物和标注分别建索引, 标注移动后可增量更新。</summary>
+    public sealed class OverlapEngine
+    {
+        public readonly Scene Scene;
+        private readonly SpatialGrid _static, _dims;
+        private readonly List<GridItem>[] _items;
+        private readonly List<GridItem> _buf = new List<GridItem>();
+
+        public OverlapEngine(Scene scene)
+        {
+            Scene = scene;
+            double[] h = scene.Dims.Where(d => d.HasText).Select(d => d.TextHeight).OrderBy(x => x).ToArray();
+            double cell = h.Length > 0 ? h[h.Length / 2] * 6 : 100;
+            _static = new SpatialGrid(cell);
+            _dims = new SpatialGrid(cell);
+            for (int i = 0; i < scene.Obstacles.Count; i++)
+            {
+                foreach (Seg s in scene.Obstacles[i].Segs) _static.AddSegment(i, s, LineKind.Tail, false);
+                foreach (Obb o in scene.Obstacles[i].Texts) _static.AddText(i, o, false);
+            }
+            _items = new List<GridItem>[scene.Dims.Count];
+            for (int i = 0; i < _items.Length; i++) Insert(scene.Dims[i]);
+        }
+
+        private void Insert(DimModel d)
+        {
+            var list = new List<GridItem>();
+            if (d.HasText) list.Add(_dims.AddText(d.Index, d.Text, true));
+            foreach (DimSeg s in d.Lines) list.Add(_dims.AddSegment(d.Index, s.Seg, s.Kind, true));
+            _items[d.Index] = list;
+        }
+
+        /// <summary>标注移动后更新模型和索引。</summary>
+        public void Replace(DimModel d)
+        {
+            foreach (GridItem it in _items[d.Index]) _dims.Remove(it);
+            Scene.Dims[d.Index] = d;
+            Insert(d);
+        }
+
+        /// <summary>矩形区域内的静态图元。</summary>
+        public void QueryStatic(in Box box, List<GridItem> result) => _static.Query(box, result);
+
+        /// <summary>
+        /// 求标注 g(可以是假想位置)与其他对象的全部重叠。
+        /// gap 为 null: 侦测真实重叠, 文字框收缩 5% 字高以忽略仅仅相切的情况;
+        /// gap 有值: 文字框外扩 gap, 用来检查候选位置是否留够间隙。
+        /// accept 返回 false 时立即停止并返回 false。
+        /// </summary>
+        public bool Collect(DimModel g, double? gap, HashSet<Conflict> result, Func<Conflict, bool> accept = null)
+        {
+            bool Add(Conflict c)
+            {
+                if (accept != null && !accept(c)) return false;
+                result.Add(c);
+                return true;
+            }
+            double Grow(DimModel d) => gap ?? -0.05 * d.TextHeight;
+
+            if (g.HasText)
+            {
+                Obb t = g.Text.Inflate(Grow(g));
+                Box tb = t.Box;
+                foreach (DimSeg s in g.Lines)       // 自己的尺寸界线
+                    if (s.Kind == LineKind.ExtLine && Geo.Overlap(t, s.Seg)
+                        && !Add(new Conflict(ConflictKind.TextLine, g.Index, g.Index))) return false;
+
+                _dims.Query(tb, _buf);
+                foreach (GridItem it in _buf)
+                {
+                    if (it.Owner == g.Index) continue;
+                    if (it.IsText)
+                    {
+                        // 两边都收缩/只外扩一侧, 与下面"线对别人文字"的处理一致
+                        Obb o = gap == null ? it.Obb.Inflate(Grow(Scene.Dims[it.Owner])) : it.Obb;
+                        if (Geo.Overlap(t, o) && !Add(Pair(ConflictKind.TextText, g.Index, it.Owner))) return false;
+                    }
+                    else if (Geo.Overlap(t, it.Seg) && !Add(new Conflict(ConflictKind.TextLine, g.Index, it.Owner)))
+                        return false;
+                }
+                _static.Query(tb, _buf);
+                foreach (GridItem it in _buf)
+                    if ((it.IsText ? Geo.Overlap(t, it.Obb) : Geo.Overlap(t, it.Seg))
+                        && !Add(new Conflict(ConflictKind.TextGraphic, g.Index, it.Owner))) return false;
+            }
+
+            double eps = 0.05 * g.TextHeight;
+            double near = Math.Max(gap ?? 0, eps);
+            // 查询范围只需覆盖间隙; 收缩时用原框即可
+            double pad = Math.Max(near, gap ?? 0);
+            foreach (DimSeg s in g.Lines)
+            {
+                _dims.Query(s.Seg.Box.Inflate(pad), _buf);
+                foreach (GridItem it in _buf)
+                {
+                    if (it.Owner == g.Index) continue;
+                    if (it.IsText)
+                    {
+                        if (Geo.Overlap(it.Obb.Inflate(Grow(Scene.Dims[it.Owner])), s.Seg)
+                            && !Add(new Conflict(ConflictKind.TextLine, it.Owner, g.Index))) return false;
+                    }
+                    else if (s.Kind == LineKind.DimLine && it.Kind == LineKind.DimLine
+                             && Geo.LinesOverlap(s.Seg, it.Seg, eps, near)
+                             && !Add(Pair(ConflictKind.LineLine, g.Index, it.Owner))) return false;
+                }
+            }
+            return true;
+        }
+
+        private static Conflict Pair(ConflictKind k, int a, int b) => new Conflict(k, Math.Min(a, b), Math.Max(a, b));
+
+        /// <summary>侦测所有与选中标注有关的重叠, 结果顺序稳定。</summary>
+        public List<Conflict> DetectAll(Action checkCancel = null)
+        {
+            var set = new HashSet<Conflict>();
+            foreach (DimModel d in Scene.Dims)
+            {
+                if (!d.Target) continue;
+                checkCancel?.Invoke();
+                Collect(d, null, set);
+            }
+            return set.OrderBy(c => c.A).ThenBy(c => c.Kind).ThenBy(c => c.B).ToList();
+        }
+
+        /// <summary>重叠处的高亮框。</summary>
+        public List<Obb> Regions(Conflict c)
+        {
+            DimModel a = Scene.Dims[c.A];
+            switch (c.Kind)
+            {
+                case ConflictKind.TextText: return new List<Obb> { a.Text, Scene.Dims[c.B].Text };
+                case ConflictKind.LineLine:
+                    double w = 0.3 * a.TextHeight, eps = 0.05 * a.TextHeight;
+                    foreach (DimSeg s in a.Lines)
+                        foreach (DimSeg t in Scene.Dims[c.B].Lines)
+                            if (s.Kind == LineKind.DimLine && t.Kind == LineKind.DimLine
+                                && Geo.LinesOverlap(s.Seg, t.Seg, eps, eps)) return new List<Obb> { LineRegion(s.Seg, t.Seg, w) };
+                    return new List<Obb> { new Obb(a.LinePt, a.Dir, w, w) };
+                default: return new List<Obb> { a.Text };
+            }
+        }
+        private static Obb LineRegion(Seg a, Seg b, double w)
+        {
+            V2 u = (a.B - a.A).Unit, v = (b.B - b.A).Unit;
+            double cross = u.Cross(v);
+            if (Math.Abs(cross) >= 2e-3)
+                return new Obb(a.A + u * ((b.A - a.A).Cross(v) / cross), u, w * 2, w * 2);
+            double s0 = (b.A - a.A).Dot(u), s1 = (b.B - a.A).Dot(u);
+            double lo = Math.Max(0, Math.Min(s0, s1)), hi = Math.Min(a.Length, Math.Max(s0, s1));
+            return new Obb(a.A + u * ((lo + hi) / 2), u, (hi - lo) / 2 + w, w);
+        }
+    }
+}
