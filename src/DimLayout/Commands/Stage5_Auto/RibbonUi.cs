@@ -83,12 +83,12 @@ Line, "1", "M1.5,6 V15 M8.5,6 V15 M14.5,6 V15", Blue, "1", "M0,11.5 H16", Pale, 
             rows.Items.Add(Button(command, dark, "DLALIGN", IconAlign, false, Lang.T("對齊", "对齐", "Align"),
                 Lang.T("把平行標註對齊到基準標註或拾取點。", "把平行标注对齐到基准标注或拾取点。", "Line up parallel dimensions with a reference dimension or a picked point.")));
             p.Items.Add(rows);
+            p.Items.Add(Button(command, dark, "DLWATCH", IconWatch, true, Lang.T("自動\n重排", "自动\n重排", "Auto\nRe-layout"),
+                Lang.T("選擇圖面改動後是否自動重排標註。", "选择图纸改动后是否自动重排标注。", "Choose whether dimensions are re-laid out after the drawing changes.")));
 
             p = Panel(tab, "SETTINGS", Lang.T("設定", "设置", "Settings"));
             p.Items.Add(Button(command, dark, "DLSET", IconSet, true, Lang.T("設定", "设置", "Settings"),
                 Lang.T("間距、障礙圖層、語言和更新方式。", "间距、障碍图层、语言和更新方式。", "Spacing, obstacle layers, language and updates.")));
-            p.Items.Add(Button(command, dark, "DLWATCH", IconWatch, true, Lang.T("自動\n重排", "自动\n重排", "Auto\nRe-layout"),
-                Lang.T("選擇圖面改動後是否自動重排標註。", "选择图纸改动后是否自动重排标注。", "Choose whether dimensions are re-laid out after the drawing changes.")));
             p.Items.Add(Button(command, dark, "DLUPDATE", IconUpdate, true, Lang.T("更新", "更新", "Update"),
                 Lang.T("檢查並安裝外掛的新版本, 重新啟動 AutoCAD 後生效。", "检查并安装插件的新版本, 重启 AutoCAD 后生效。", "Check for a new version and install it. It takes effect after AutoCAD restarts.")));
             return tab;
