@@ -238,6 +238,11 @@ namespace DimLayout.Tests
             if (kind == DimKind.Radial) { Assert.Equal(0, r.After); Assert.Equal(1, r.Used[Strategy.Leader]); }
         }
 
+        [Theory]
+        [InlineData(2, 0, 9, SwitchReason.TooBig)] [InlineData(1, 5, 4, SwitchReason.TooBig)] [InlineData(0, 5, 4, SwitchReason.Mixed)]
+        [InlineData(0, 9, 0, SwitchReason.None)] [InlineData(0, 0, 9, SwitchReason.None)]
+        public void TextFit_WholeDrawingSwitch(int big, int small, int other, SwitchReason want) => Assert.Equal(want, TextFit.Reason(big, small, other));
+
         [Fact]
         public void TextFit_OnlyWhenMoreThanShortDims()
         {

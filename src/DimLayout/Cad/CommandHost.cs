@@ -15,6 +15,8 @@ namespace DimLayout.Cad
     {
         public Document Doc; public Database Db; public Editor Ed; public Transaction Tr;
         public LayoutSettings Set; public ICollection<ObjectId> Selection; public CadScene Scene;
+        /// <summary>提交前要設為目前樣式的標註樣式; Null 表示不變。</summary>
+        public ObjectId CurrentStyle = ObjectId.Null;
         private int _n;
 
         /// <summary>使用者按下 ESC 時拋出例外, 由外層復原。每 64 次檢查一次, 避免拖慢速度。</summary>
@@ -72,6 +74,12 @@ namespace DimLayout.Cad
                     s.Scene = build != null ? build(s) : CadScene.Build(tr, s.Db, s.Selection, s.Set, s.Tick);
                     if (build == null) s.PrintSkipped();
                     body(s);
+                    if (modifies && !s.CurrentStyle.IsNull)
+                    {
+                        // 放在最後: 之前取消或出錯時不必還原
+                        s.Db.Dimstyle = s.CurrentStyle;
+                        s.Db.SetDimstyleData((DimStyleTableRecord)tr.GetObject(s.CurrentStyle, OpenMode.ForRead));
+                    }
                     if (modifies) tr.Commit(); else tr.Abort();
                 }
                 s.Tr = null;
