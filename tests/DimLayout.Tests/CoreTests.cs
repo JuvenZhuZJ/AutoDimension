@@ -258,9 +258,10 @@ namespace DimLayout.Tests
         }
 
         [Theory]
-        [InlineData(2, 0, 9, SwitchReason.TooBig)] [InlineData(1, 5, 4, SwitchReason.TooBig)] [InlineData(0, 5, 4, SwitchReason.Mixed)]
-        [InlineData(0, 9, 0, SwitchReason.None)] [InlineData(0, 0, 9, SwitchReason.None)]
-        public void TextFit_WholeDrawingSwitch(int big, int small, int other, SwitchReason want) => Assert.Equal(want, TextFit.Reason(big, small, other));
+        [InlineData(2, 0, 9, true, SwitchReason.TooBig)] [InlineData(1, 5, 4, true, SwitchReason.TooBig)] [InlineData(0, 5, 4, true, SwitchReason.Mixed)]
+        [InlineData(1, 5, 4, false, SwitchReason.TooBig)] [InlineData(0, 5, 4, false, SwitchReason.None)]
+        [InlineData(0, 9, 0, true, SwitchReason.None)] [InlineData(0, 0, 9, true, SwitchReason.None)]
+        public void TextFit_WholeDrawingSwitch(int big, int small, int other, bool unify, SwitchReason want) => Assert.Equal(want, TextFit.Reason(big, small, other, unify));
 
         [Fact]
         public void TextFit_OnlyWhenMoreThanShortDims()
@@ -360,13 +361,13 @@ namespace DimLayout.Tests
             string f = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".xml");
             try
             {
-                new LayoutSettings { TextGap = 2.5, ObstacleLayers = "*,~軸線", SmallStyle = "小字", NarrowText = true }.Save(f);
+                new LayoutSettings { TextGap = 2.5, ObstacleLayers = "*,~軸線", SmallStyle = "小字", NarrowText = true, UnifyStyle = false }.Save(f);
                 LayoutSettings s = LayoutSettings.Load(f);
-                Assert.True(s.NarrowText);
+                Assert.True(s.NarrowText); Assert.False(s.UnifyStyle);
                 Assert.Equal((2.5, "*,~軸線", "小字"), (s.TextGap, s.ObstacleLayers, s.SmallStyle));
                 // 舊版檔案: 沒改過的舊預設值換成新值, 改過的保留
                 string Old(string first) => $"<LayoutSettings><FirstRow>{first}</FirstRow><RowSpacing>8</RowSpacing></LayoutSettings>";
-                File.WriteAllText(f, Old("10")); Assert.Equal((6.0, 5.0), (LayoutSettings.Load(f).FirstRow, LayoutSettings.Load(f).RowSpacing));
+                File.WriteAllText(f, Old("10")); Assert.True(LayoutSettings.Load(f).UnifyStyle); Assert.Equal((6.0, 5.0), (LayoutSettings.Load(f).FirstRow, LayoutSettings.Load(f).RowSpacing));
                 File.WriteAllText(f, Old("12")); Assert.Equal((12.0, 8.0), (LayoutSettings.Load(f).FirstRow, LayoutSettings.Load(f).RowSpacing));
                 new LayoutSettings { FirstRow = 10, RowSpacing = 8 }.Save(f); Assert.Equal(10, LayoutSettings.Load(f).FirstRow);
                 File.WriteAllText(f, "壞檔案");

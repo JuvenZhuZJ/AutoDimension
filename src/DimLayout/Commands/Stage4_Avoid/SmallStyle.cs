@@ -54,7 +54,7 @@ namespace DimLayout.Commands
                     else inBlocks++;
                 }
             }
-            SwitchReason why = TextFit.Reason(big.Count, small, rest.Count);
+            SwitchReason why = TextFit.Reason(big.Count, small, rest.Count, s.Set.UnifyStyle);
             if (why == SwitchReason.None) return false;
 
             int locked = rest.Count(id => ((LayerTableRecord)s.Tr.GetObject(((Dimension)s.Tr.GetObject(id, OpenMode.ForRead)).LayerId, OpenMode.ForRead)).IsLocked);

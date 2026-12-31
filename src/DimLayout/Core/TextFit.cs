@@ -61,8 +61,9 @@ namespace DimLayout.Core
         /// <param name="bigInOther">文字放不下且還不是較小樣式的標註數。</param>
         /// <param name="inSmall">整張圖面中已是較小樣式的標註數。</param>
         /// <param name="inOther">整張圖面中其他樣式的標註數。</param>
-        public static SwitchReason Reason(int bigInOther, int inSmall, int inOther) =>
-            bigInOther > 0 ? SwitchReason.TooBig : inSmall > 0 && inOther > 0 ? SwitchReason.Mixed : SwitchReason.None;
+        /// <param name="unify">沒有文字放不下時, 是否仍要統一混用的樣式。</param>
+        public static SwitchReason Reason(int bigInOther, int inSmall, int inOther, bool unify) =>
+            bigInOther > 0 ? SwitchReason.TooBig : unify && inSmall > 0 && inOther > 0 ? SwitchReason.Mixed : SwitchReason.None;
 
         /// <summary>比較兩個標註顯示的內容是否相同: 忽略字高、對齊等格式碼和分數線的樣式, 不忽略數字、單位、字首字尾。</summary>
         public static bool SameText(string a, string b) => Plain(a) == Plain(b);
