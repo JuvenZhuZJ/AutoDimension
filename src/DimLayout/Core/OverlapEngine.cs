@@ -28,24 +28,39 @@ namespace DimLayout.Core
     public sealed class OverlapEngine
     {
         public readonly Scene Scene;
+        private readonly SceneLoader _loader;
         private readonly SpatialGrid _static, _dims;
         private readonly List<GridItem>[] _items;
         private readonly List<GridItem> _buf = new List<GridItem>();
 
-        public OverlapEngine(Scene scene)
+        /// <param name="loader">可選: 尚未讀取的圖元, 查詢到所在範圍時才讀取。</param>
+        public OverlapEngine(Scene scene, SceneLoader loader = null)
         {
-            Scene = scene;
+            Scene = scene; _loader = loader;
             double[] h = scene.Dims.Where(d => d.HasText).Select(d => d.TextHeight).OrderBy(x => x).ToArray();
             double cell = h.Length > 0 ? h[h.Length / 2] * 6 : 100;
             _static = new SpatialGrid(cell);
             _dims = new SpatialGrid(cell);
-            for (int i = 0; i < scene.Obstacles.Count; i++)
-            {
-                foreach (Seg s in scene.Obstacles[i].Segs) _static.AddSegment(i, s, LineKind.Tail, false);
-                foreach (Obb o in scene.Obstacles[i].Texts) _static.AddText(i, o, false);
-            }
+            for (int i = 0; i < scene.Obstacles.Count; i++) InsertStatic(i);
             _items = new List<GridItem>[scene.Dims.Count];
             for (int i = 0; i < _items.Length; i++) Insert(scene.Dims[i]);
+        }
+
+        private void InsertStatic(int i)
+        {
+            foreach (Seg s in Scene.Obstacles[i].Segs) _static.AddSegment(i, s, LineKind.Tail, false);
+            foreach (Obb o in Scene.Obstacles[i].Texts) _static.AddText(i, o, false);
+        }
+
+        /// <summary>確保範圍內的圖元都已讀取。每次查詢索引之前都必須呼叫。</summary>
+        public void Load(in Box box)
+        {
+            if (_loader == null || _loader.Covers(box)) return;
+            foreach (SceneLoader.Item it in _loader.Take(box))
+            {
+                if (!it.IsDim) { _loader.ReadObstacle(it.Index); InsertStatic(it.Index); }
+                else if (_loader.ReadDim(it.Index) is DimModel d) Replace(d);
+            }
         }
 
         private void Insert(DimModel d)
@@ -65,7 +80,7 @@ namespace DimLayout.Core
         }
 
         /// <summary>矩形區域內的靜態圖元。</summary>
-        public void QueryStatic(in Box box, List<GridItem> result) => _static.Query(box, result);
+        public void QueryStatic(in Box box, List<GridItem> result) { Load(box); _static.Query(box, result); }
 
         /// <summary>
         /// 求標註 g(可以是假想位置)與其他物件的全部重疊。
@@ -91,6 +106,7 @@ namespace DimLayout.Core
                     if (s.Kind == LineKind.ExtLine && Geo.Overlap(t, s.Seg)
                         && !Add(new Conflict(ConflictKind.TextLine, g.Index, g.Index))) return false;
 
+                Load(tb);
                 _dims.Query(tb, _buf);
                 foreach (GridItem it in _buf)
                 {
@@ -116,7 +132,9 @@ namespace DimLayout.Core
             double pad = Math.Max(near, gap ?? 0);
             foreach (DimSeg s in g.Lines)
             {
-                _dims.Query(s.Seg.Box.Inflate(pad), _buf);
+                Box sb = s.Seg.Box.Inflate(pad);
+                Load(sb);
+                _dims.Query(sb, _buf);
                 foreach (GridItem it in _buf)
                 {
                     if (it.Owner == g.Index) continue;
@@ -139,8 +157,9 @@ namespace DimLayout.Core
         public List<Conflict> DetectAll(Action checkCancel = null)
         {
             var set = new HashSet<Conflict>();
-            foreach (DimModel d in Scene.Dims)
+            for (int i = 0; i < Scene.Dims.Count; i++)      // 偵測時可能讀入新的標註, 不能用 foreach
             {
+                DimModel d = Scene.Dims[i];
                 if (!d.Target) continue;
                 checkCancel?.Invoke();
                 Collect(d, null, set);

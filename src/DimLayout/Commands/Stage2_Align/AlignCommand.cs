@@ -39,9 +39,8 @@ namespace DimLayout.Commands
                     V2 dir;
                     if (!baseId.IsNull)
                     {
-                        int i = s.Scene.Ids.IndexOf(baseId);
-                        if (i < 0) { s.Print(Lang.T("無法讀取基準標註。", "无法读取基准标注。", "Cannot read the base dimension.")); return; }
-                        DimModel b = s.Scene.Scene.Dims[i];
+                        DimModel b = s.Scene.ModelOf(baseId);
+                        if (b == null) { s.Print(Lang.T("無法讀取基準標註。", "无法读取基准标注。", "Cannot read the base dimension.")); return; }
                         dir = b.Dir; point = b.LinePt;
                     }
                     else

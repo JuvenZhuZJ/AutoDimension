@@ -15,13 +15,13 @@ namespace DimLayout.Cad
             public readonly List<Obb> Texts = new List<Obb>();
         }
 
-        private readonly Transaction _tr;
+        private readonly Func<Transaction> _tr;
         private readonly Func<ObjectId, bool> _layerHidden;
         private readonly Dictionary<ObjectId, Shape> _blocks = new Dictionary<ObjectId, Shape>();
         /// <summary>未參與檢測的圖元類型及數量, 用於如實報告。</summary>
         public readonly SortedDictionary<string, int> Ignored = new SortedDictionary<string, int>();
 
-        public GeometryReader(Transaction tr, Func<ObjectId, bool> layerHidden) { _tr = tr; _layerHidden = layerHidden; }
+        public GeometryReader(Func<Transaction> tr, Func<ObjectId, bool> layerHidden) { _tr = tr; _layerHidden = layerHidden; }
 
         public static V2 To2(Point3d p) => new V2(p.X, p.Y);
 
@@ -104,6 +104,51 @@ namespace DimLayout.Cad
                 Math.Max(1e-9, (x.MaxPoint.X - x.MinPoint.X) / 2), Math.Max(1e-9, (x.MaxPoint.Y - x.MinPoint.Y) / 2));
         }
 
+        /// <summary>
+        /// 圖元的外框, 用來判斷是否需要讀取內容, 必須包含 Read 得到的全部幾何。
+        /// 不能確定時返回 Everywhere, 即總是讀取。
+        /// </summary>
+        public Box OuterBox(Entity e)
+        {
+            try
+            {
+                switch (e)
+                {
+                    case Line ln: return new Box(ln.StartPoint.X, ln.StartPoint.Y, ln.EndPoint.X, ln.EndPoint.Y);
+                    case Xline _:
+                    case Ray _:
+                    case MInsertBlock _: return SceneLoader.Everywhere;
+                    case Dimension _:
+                    case MText _:
+                    case DBText _:
+                    case MLeader _:
+                    case Leader _:
+                    case FeatureControlFrame _:
+                    case Table _:
+                    {
+                        Box t = ExtentsBox(e).Box;      // 註釋類再留一些餘量
+                        return t.Inflate(0.25 * Math.Max(t.MaxX - t.MinX, t.MaxY - t.MinY));
+                    }
+                    case BlockReference br:
+                    {
+                        // 裁剪過的圖塊, 外框可能不包含被裁掉的部分, 而讀取時不考慮裁剪
+                        if (!br.ExtensionDictionary.IsNull && ((DBDictionary)_tr().GetObject(br.ExtensionDictionary, OpenMode.ForRead)).Contains("ACAD_FILTER"))
+                            return SceneLoader.Everywhere;
+                        Box b = ExtentsBox(br).Box;
+                        foreach (ObjectId id in br.AttributeCollection)
+                            if (_tr().GetObject(id, OpenMode.ForRead) is AttributeReference a && !a.Invisible && a.Visible && !_layerHidden(a.LayerId))
+                                b = b.Union(ExtentsBox(a).Box);
+                        return Loose(b);
+                    }
+                    case Solid _:
+                    case Curve _: return Loose(ExtentsBox(e).Box);
+                    default: return SceneLoader.Everywhere;     // 填充、三維實體等: 讀取時只計數, 很快
+                }
+            }
+            catch (Autodesk.AutoCAD.Runtime.Exception) { return SceneLoader.Everywhere; }
+        }
+        private static Box Loose(Box b) => b.Inflate(0.01 * Math.Max(b.MaxX - b.MinX, b.MaxY - b.MinY));
+
         // ---------------- 曲線 ----------------
         private static void AddLoop(Shape s, params Point3d[] p)
         {
@@ -164,9 +209,9 @@ namespace DimLayout.Cad
             {
                 // 每個塊定義只解析一次, 重複插入時直接變換
                 _blocks[br.BlockTableRecord] = def = new Shape();
-                var btr = (BlockTableRecord)_tr.GetObject(br.BlockTableRecord, OpenMode.ForRead);
+                var btr = (BlockTableRecord)_tr().GetObject(br.BlockTableRecord, OpenMode.ForRead);
                 foreach (ObjectId id in btr)
-                    if (_tr.GetObject(id, OpenMode.ForRead) is Entity e && e.Visible && !_layerHidden(e.LayerId))
+                    if (_tr().GetObject(id, OpenMode.ForRead) is Entity e && e.Visible && !_layerHidden(e.LayerId))
                         ReadSafe(e, def, depth + 1);
             }
             Matrix3d m = br.BlockTransform;
@@ -184,7 +229,7 @@ namespace DimLayout.Cad
                     foreach (Obb o in def.Texts) s.Texts.Add(Tx(m, o).Move(off));
                 }
             foreach (ObjectId id in br.AttributeCollection)
-                if (_tr.GetObject(id, OpenMode.ForRead) is AttributeReference a && !a.Invisible && a.Visible && !_layerHidden(a.LayerId))
+                if (_tr().GetObject(id, OpenMode.ForRead) is AttributeReference a && !a.Invisible && a.Visible && !_layerHidden(a.LayerId))
                     ReadSafe(a, s, depth + 1);
         }
 

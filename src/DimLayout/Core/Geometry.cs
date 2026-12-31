@@ -41,6 +41,7 @@ namespace DimLayout.Core
         }
         public bool Intersects(in Box b) =>
             MinX <= b.MaxX && b.MinX <= MaxX && MinY <= b.MaxY && b.MinY <= MaxY;
+        public bool Contains(in Box b) => MinX <= b.MinX && MinY <= b.MinY && b.MaxX <= MaxX && b.MaxY <= MaxY;
         public Box Inflate(double d)
         {
             // 負膨脹過大時退化為中心點, 避免 min/max 顛倒

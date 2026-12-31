@@ -13,8 +13,9 @@ namespace DimLayout.Commands
     internal static class NarrowText
     {
         /// <summary>返回 true 表示字寬有變化, 呼叫者需要重新讀取場景。</summary>
+        /// <param name="fresh">已讀取且之後沒有修改過的場景, 可直接取用, 不必再讀。</param>
         /// <param name="quiet">試算時不輸出訊息。</param>
-        public static bool Apply(Session s, bool lockedToo = false, bool quiet = false)
+        public static bool Apply(Session s, bool lockedToo = false, bool quiet = false, CadScene fresh = null)
         {
             var dims = new List<(ObjectId id, string style, int now)>(); var models = new List<(DimModel, int)>();
             var layers = new Dictionary<ObjectId, bool>(); var reader = new DimReader(s.Db, s.Set);
@@ -29,7 +30,7 @@ namespace DimLayout.Commands
                 if (isLocked && !lockedToo) { locked++; continue; }
                 dims.Add((id, name, now));
                 if (!s.Set.NarrowText) continue;
-                try { DimModel m = reader.Read(s.Tr, d, 0); if (m != null) models.Add((m, now)); }
+                try { DimModel m = fresh != null ? fresh.ModelOf(id) : reader.Read(s.Tr, d, 0); if (m != null) models.Add((m, now)); }
                 catch (Autodesk.AutoCAD.Runtime.Exception) { }
             }
             int width = s.Set.NarrowText ? TextFit.CommonWidth(models) : 100;

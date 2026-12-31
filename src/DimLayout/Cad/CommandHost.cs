@@ -33,6 +33,14 @@ namespace DimLayout.Cad
             if (s.Ignored.Count > 0)
                 Print(Lang.T("未作為障礙物的物件: ", "未作为障碍物的对象: ", "Objects not treated as obstacles: ") + string.Join(", ", s.Ignored.Select(k => $"{k.Key}×{k.Value}")) + "。");
         }
+        /// <summary>耗時和實際讀取的物件數, 方便比較不同圖面和版本。不含等待使用者回答的時間。</summary>
+        public void PrintTime()
+        {
+            double read = Perf.Read.Seconds, redraw = Perf.Redraw.Seconds, total = Perf.Total.Seconds - Perf.Wait.Seconds, other = Math.Max(0, total - read - redraw);
+            Print(Lang.T($"耗時 {total:0.00} 秒: 讀取圖面 {read:0.00}, 更新標註 {redraw:0.00}, 計算和其他 {other:0.00}。附近的物件讀取了 {Scene.Loaded} 個, 共 {Scene.Total} 個。",
+                $"耗时 {total:0.00} 秒: 读取图纸 {read:0.00}, 更新标注 {redraw:0.00}, 计算和其他 {other:0.00}。附近的对象读取了 {Scene.Loaded} 个, 共 {Scene.Total} 个。",
+                $"Time: {total:0.00} s (reading the drawing {read:0.00}, updating dimensions {redraw:0.00}, calculating and other {other:0.00}). Read {Scene.Loaded} of {Scene.Total} other objects in this space."));
+        }
         public void PrintFailures(DimEditor e)
         {
             if (e.Failures > 0) Print(Lang.T($"有 {e.Failures} 次修改未通過核對, 已逐個還原。最近原因: {e.LastError}", $"有 {e.Failures} 次修改未通过核对, 已逐个还原。最近原因: {e.LastError}", $"{e.Failures} change(s) failed verification and were individually reverted. Latest reason: {e.LastError}"));
@@ -65,6 +73,8 @@ namespace DimLayout.Cad
                 if (build == null) s.Selection = Select(s.Ed);
                 if ((build == null && s.Selection == null) || (prompt != null && !prompt(s))) { s.Print(Lang.T("已取消。", "已取消。", "Cancelled.")); return; }
 
+                Perf.Reset();
+                using (Perf.Total.Time())
                 using (doc.LockDocument())
                 using (Transaction tr = s.Db.TransactionManager.StartTransaction())
                 {
@@ -75,6 +85,7 @@ namespace DimLayout.Cad
                     if (modifies) tr.Commit(); else tr.Abort();
                 }
                 s.Tr = null;
+                if (build == null) s.PrintTime();
                 after?.Invoke(s);
             }
             catch (OperationCanceledException) { s.Print(name + Lang.T(" 已取消, 圖面未修改。", " 已取消, 图纸未修改。", " cancelled. The drawing was not modified.")); }

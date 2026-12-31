@@ -72,8 +72,9 @@ namespace DimLayout.Core
             {
                 // 本輪待處理: 自己文字有重疊的優先, 重疊多的優先
                 var todo = new List<(int dim, int own, int all)>();
-                foreach (DimModel d in _engine.Scene.Dims)
+                for (int k = 0; k < _orig.Length; k++)      // 偵測時可能讀入新的標註, 不能用 foreach
                 {
+                    DimModel d = _engine.Scene.Dims[k];
                     if (!d.Movable) continue;
                     HashSet<Conflict> t = True(d);
                     if (t.Count > 0) todo.Add((d.Index, t.Count(c => c.InvolvesTextOf(d.Index)), t.Count));

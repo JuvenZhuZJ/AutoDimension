@@ -198,7 +198,7 @@ namespace DimLayout.Commands
         private static CadScene BuildScene(Session s, Changes c, out bool tooMany)
         {
             var boxes = new List<Box>();
-            var reader = new GeometryReader(s.Tr, _ => false);
+            var reader = new GeometryReader(() => s.Tr, _ => false);
             foreach (ObjectId id in c.Geometry)
             {
                 if (id.IsErased || !(s.Tr.GetObject(id, OpenMode.ForRead) is Entity e)) continue;

@@ -90,8 +90,8 @@ namespace DimLayout.Cad
             });
         }
 
-        public void Accept() { _nested.Commit(); End(); }
-        public void Reject() { _nested.Abort(); End(); }
+        public void Accept() { using (Perf.Redraw.Time()) { _nested.Commit(); End(); } }
+        public void Reject() { using (Perf.Redraw.Time()) { _nested.Abort(); End(); } }
         public void Rebase() => _orig.Clear();
         private void End() { _nested.Dispose(); _nested = null; }
 
@@ -130,6 +130,7 @@ namespace DimLayout.Cad
         {
             var failed = new SortedDictionary<string, int>();
             void Fail(string why) { failed.TryGetValue(why, out int n); failed[why] = n + 1; }
+            using (Perf.Redraw.Time())
             using (Transaction tr = s.Db.TransactionManager.StartTransaction())
             {
                 var rec = (DimStyleTableRecord)tr.GetObject(style, OpenMode.ForRead);
@@ -165,6 +166,7 @@ namespace DimLayout.Cad
         /// <summary>只替換這個標註的文字樣式(DIMTXSTY 替代值), 標註樣式和文字內容不變。失敗時還原並返回 false。</summary>
         public static bool SetTextStyle(Session s, ObjectId id, ObjectId textStyle)
         {
+            using (Perf.Redraw.Time())
             using (Transaction tr = s.Db.TransactionManager.StartTransaction())
             {
                 try
@@ -197,6 +199,10 @@ namespace DimLayout.Cad
 
         // ---------------- 公共 ----------------
         private DimModel Edit(int index, Action<Dimension> change)
+        {
+            using (Perf.Redraw.Time()) return EditCore(index, change);
+        }
+        private DimModel EditCore(int index, Action<Dimension> change)
         {
             _nested = _db.TransactionManager.StartTransaction();
             try

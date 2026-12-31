@@ -27,7 +27,7 @@ namespace DimLayout.Commands
             if (s.Set.UnifyStyle && all.Select(id => StyleOf(s, id)).Distinct().Count() > 1 && Unify(s, all, out asked)) return true;
 
             // 先試略微收窄文字(若已開啟), 仍放不下才建議換樣式
-            if (NarrowText.Apply(s)) s.Scene = CadScene.Build(s.Tr, s.Db, s.Selection, s.Set, s.Tick);
+            if (NarrowText.Apply(s, fresh: s.Scene)) s.Scene.Reread(lockedToo: false);
             return !asked && OfferSmaller(s, all);
         }
 
@@ -36,13 +36,12 @@ namespace DimLayout.Commands
         private static bool Unify(Session s, List<ObjectId> all, out bool done)
         {
             done = false;
-            var reader = new DimReader(s.Db, s.Set);
             var heights = new Dictionary<ObjectId, List<double>>();
             foreach (ObjectId id in all)
             {
                 ObjectId st = StyleOf(s, id);
                 if (!heights.TryGetValue(st, out List<double> h)) heights[st] = h = new List<double>();
-                h.Add(Read(s, reader, id)?.TextHeight ?? 0);
+                h.Add(s.Scene.ModelOf(id)?.TextHeight ?? 0);
             }
             string Name(ObjectId id) => ((DimStyleTableRecord)s.Tr.GetObject(id, OpenMode.ForRead)).Name;
             string bigger = TextFit.BiggerStyle(heights.Select(k => (Name(k.Key), k.Value.Count, k.Value.OrderBy(x => x).ElementAt(k.Value.Count / 2))));
@@ -135,7 +134,8 @@ namespace DimLayout.Commands
             string ask = reason + Lang.T($"\n要把選中的 {rest.Count} 個標註換成「{name}」嗎?\n選中的標註會重新排距, 手動擺放過的也會移動。{note}\n\n選「否」會按目前大小排版。",
                 $"\n要把选中的 {rest.Count} 个标注换成“{name}”吗?\n选中的标注会重新排距, 手动摆放过的也会移动。{note}\n\n选“否”会按当前大小排版。",
                 $"\nSwitch {rest.Count} selected dimension(s) to \"{name}\"?\nThe selected dimensions are then re-spaced, including any you placed by hand.{note}\n\nChoose No to keep the current sizes.");
-            DialogResult a = MessageBox.Show(ask, "DimLayout", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+            DialogResult a;
+            using (Perf.Wait.Time()) a = MessageBox.Show(ask, "DimLayout", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
             if (a == DialogResult.Cancel) throw new OperationCanceledException();
             if (a != DialogResult.Yes) s.Print(Lang.T("未更換標註樣式。", "未更换标注样式。", "Dimension style not changed."));
             return a == DialogResult.Yes;
@@ -151,14 +151,14 @@ namespace DimLayout.Commands
                     $"没有更换任何标注, 以免选中的标注出现两种样式。不能换成“{name}”的标注:\n{List(failed)}\n\n解决后再执行一次。现在按当前大小排版。",
                     $"No dimensions were switched, so that the selection doesn't end up with two styles. These can't change to \"{name}\":\n{List(failed)}\n\nFix this and run the command again. The layout continues at the current sizes.");
                 s.Print(msg);
-                MessageBox.Show(msg, "DimLayout", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                using (Perf.Wait.Time()) MessageBox.Show(msg, "DimLayout", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return false;
             }
             s.Print(Lang.T($"已把 {rest.Count} 個標註換成樣式「{name}」。", $"已把 {rest.Count} 个标注换成样式“{name}”。", $"{rest.Count} dimension(s) switched to style \"{name}\"."));
 
             // 接著由呼叫者重新排距; 選中的標註即使在鎖定圖層上也一併處理, 沒有選中的只作為障礙物
             NarrowText.Apply(s, lockedToo: true);
-            s.Scene = CadScene.Build(s.Tr, s.Db, s.Selection, s.Set, s.Tick, lockedToo: true);
+            s.Scene.Reread(lockedToo: true);
             return true;
         }
 
