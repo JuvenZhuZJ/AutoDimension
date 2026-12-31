@@ -19,10 +19,9 @@ namespace DimLayout.Cad
 
         /// <param name="selection">選中的標註; null 表示目前空間的全部標註。</param>
         /// <param name="focus">可選: 讀完標註後呼叫, 可縮小處理對象, 並返回需要讀取障礙物的範圍。</param>
-        /// <param name="spaceId">要讀取的空間; 預設為目前空間。</param>
-        /// <param name="lockedToo">鎖定圖層上的標註也允許修改(只在使用者同意更換整張圖面的樣式之後使用)。</param>
+        /// <param name="lockedToo">選中的標註即使在鎖定圖層上也允許修改(只在使用者同意更換樣式之後使用)。</param>
         public static CadScene Build(Transaction tr, Database db, ICollection<ObjectId> selection, LayoutSettings set, Action tick,
-                                     Func<CadScene, Box> focus = null, ObjectId? spaceId = null, bool lockedToo = false)
+                                     Func<CadScene, Box> focus = null, bool lockedToo = false)
         {
             var cs = new CadScene { Reader = new DimReader(db, set) };
             var layers = new Dictionary<ObjectId, (bool hidden, bool locked, bool obstacle)>();
@@ -37,7 +36,7 @@ namespace DimLayout.Cad
             var picked = selection == null ? null : new HashSet<ObjectId>(selection);
             var rest = new List<Entity>();
 
-            var space = (BlockTableRecord)tr.GetObject(spaceId ?? db.CurrentSpaceId, OpenMode.ForRead);
+            var space = (BlockTableRecord)tr.GetObject(db.CurrentSpaceId, OpenMode.ForRead);
             foreach (ObjectId id in space)
             {
                 tick();
@@ -85,15 +84,20 @@ namespace DimLayout.Cad
             return cs;
         }
 
-        /// <summary>模型空間和所有配置中的全部標註。</summary>
-        public static List<ObjectId> AllDims(Transaction tr, Database db, Action tick)
+        /// <summary>
+        /// 選中的標註中可以處理的部分: 只取目前空間(全選可能帶到其他配置)、圖層沒有關閉或凍結的。換樣式和收窄文字只處理這些。
+        /// </summary>
+        public static List<ObjectId> SelectedDims(Transaction tr, Database db, IEnumerable<ObjectId> selection, Action tick)
         {
             var r = new List<ObjectId>();
-            foreach (ObjectId bid in (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead))
+            foreach (ObjectId id in selection.Distinct())
             {
-                var btr = (BlockTableRecord)tr.GetObject(bid, OpenMode.ForRead);
-                if (!btr.IsLayout) continue;
-                foreach (ObjectId id in btr) { tick(); if (id.ObjectClass.IsDerivedFrom(DimClass)) r.Add(id); }
+                tick();
+                if (!id.ObjectClass.IsDerivedFrom(DimClass)) continue;
+                var d = (Dimension)tr.GetObject(id, OpenMode.ForRead);
+                if (d.OwnerId != db.CurrentSpaceId || !d.Visible) continue;
+                var l = (LayerTableRecord)tr.GetObject(d.LayerId, OpenMode.ForRead);
+                if (!l.IsOff && !l.IsFrozen) r.Add(id);
             }
             return r;
         }

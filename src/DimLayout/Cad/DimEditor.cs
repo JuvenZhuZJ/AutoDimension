@@ -124,7 +124,7 @@ namespace DimLayout.Cad
         // ---------------- 更換樣式 ----------------
         /// <summary>
         /// 把給定的標註全部換成同一個樣式。任何一個不能換(顯示的數值會改變等), 或放不下的文字沒有變小時, 全部還原,
-        /// 因為一張圖面只應有一個樣式。返回不能換的原因和數量, 空表示全部成功。
+        /// 因為選中的標註應只有一個樣式。返回不能換的原因和數量, 空表示全部成功。
         /// </summary>
         public static SortedDictionary<string, int> SwitchAll(Session s, IEnumerable<ObjectId> dims, ICollection<int> tooBig, ObjectId style)
         {

@@ -7,8 +7,8 @@ using DimLayout.Core;
 namespace DimLayout.Commands
 {
     /// <summary>
-    /// 文字放不下時, 把整張圖面的標註文字收窄到同一字寬。做法是複製文字樣式並改小寬度因子, 再作為各標註的替代值;
-    /// 不寫入標註的文字內容, 所以數值仍隨圖形更新。設定關閉或圖面改動後放得下時, 下次執行會恢復原字寬。
+    /// 文字放不下時, 把選中的標註文字收窄到同一字寬。做法是複製文字樣式並改小寬度因子, 再作為各標註的替代值;
+    /// 不寫入標註的文字內容, 所以數值仍隨圖形更新。沒有選中的標註不變。設定關閉或圖面改動後放得下時, 下次選中它們執行會恢復原字寬。
     /// </summary>
     internal static class NarrowText
     {
@@ -19,7 +19,7 @@ namespace DimLayout.Commands
             var dims = new List<(ObjectId id, string style, int now)>(); var models = new List<(DimModel, int)>();
             var layers = new Dictionary<ObjectId, bool>(); var reader = new DimReader(s.Db, s.Set);
             int locked = 0;
-            foreach (ObjectId id in CadScene.AllDims(s.Tr, s.Db, s.Tick))
+            foreach (ObjectId id in CadScene.SelectedDims(s.Tr, s.Db, s.Selection, s.Tick))
             {
                 var d = (Dimension)s.Tr.GetObject(id, OpenMode.ForRead);
                 if (!layers.TryGetValue(d.LayerId, out bool isLocked))
@@ -46,7 +46,7 @@ namespace DimLayout.Commands
             if (quiet) return n > 0;
             if (n > 0)
                 s.Print(width == 100 ? Lang.T($"{n} 個標註的文字恢復原字寬。", $"{n} 个标注的文字恢复原字宽。", $"Text of {n} dimension(s) restored to full width.")
-                    : Lang.T($"整張圖面 {n} 個標註的文字收窄到 {width}%。", $"整张图纸 {n} 个标注的文字收窄到 {width}%。", $"Text of {n} dimension(s) across the drawing narrowed to {width}% width."));
+                    : Lang.T($"選中的 {n} 個標註的文字收窄到 {width}%。", $"选中的 {n} 个标注的文字收窄到 {width}%。", $"Text of {n} selected dimension(s) narrowed to {width}% width."));
             if (failed > 0) s.Print(Lang.T($"  {failed} 個標註無法改變字寬, 保持原樣。", $"  {failed} 个标注无法改变字宽, 保持原样。", $"  {failed} dimension(s) could not be changed and kept their width."));
             if (locked > 0 && n > 0) s.Print(Lang.T($"  鎖定圖層上的 {locked} 個標註沒有改變字寬。", $"  锁定图层上的 {locked} 个标注没有改变字宽。", $"  {locked} dimension(s) on locked layers were not changed."));
             return n > 0;

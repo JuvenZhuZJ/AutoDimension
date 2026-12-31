@@ -180,6 +180,22 @@ namespace DimLayout.Tests
         }
 
         [Fact]
+        public void Respace_LeavesUnselectedAlone()
+        {
+            // 只選下方和左側的標註: 切換樣式後的完整流程不能移動其他標註, 也不能增加重疊
+            Scene s = Plate(1);
+            foreach (DimModel d in s.Dims.Skip(6)) if (d.Index < 10 || d.Index > 13) d.Target = d.Movable = false;
+            var fixedDims = s.Dims.Where(d => !d.Movable).Select(d => (d.Index, d.LinePt, d.Text.C)).ToList();
+            Assert.NotEmpty(fixedDims);
+            var e = new OverlapEngine(s); var set = new LayoutSettings(); var ap = new FakeApplier();
+            int before = e.DetectAll().Count;
+            ArrangePlanner.Execute(ArrangePlanner.Plan(s.Dims.Where(d => d.Movable).ToList(), e, set, noWorse: true), e, ap);
+            AvoidResult r = AvoidSolver.RunAll(e, set, ap);
+            Assert.True(r.After < before);
+            Assert.All(fixedDims, f => { Assert.Equal(f.LinePt, s.Dims[f.Index].LinePt); Assert.Equal(f.C, s.Dims[f.Index].Text.C); });
+        }
+
+        [Fact]
         public void Respace_NeverAddsOverlaps()
         {
             for (int seed = 0; seed < 40; seed++)
