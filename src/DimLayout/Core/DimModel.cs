@@ -17,7 +17,10 @@ namespace DimLayout.Core
     /// <summary>Keep=不改 DIMTMOVE; Free=文字自由移動; Leader=文字移動並加引線。</summary>
     public enum TextMode { Keep, Free, Leader }
 
-    public enum Strategy { SlideText, FlipSide, OffsetLine, Leader }
+    public enum Strategy { SlideText, FlipSide, OffsetLine, Leader, Turn }
+
+    /// <summary>標註樣式規定的文字位置(DIMTAD)。Unknown 時按目前位置推斷。</summary>
+    public enum TextPlace { Unknown, Centered, Above, Below, Outside }
 
     /// <summary>
     /// 相對"原始位置"的絕對移動量(不是增量), 因此多輪迭代不會累積超過最大移動距離。
@@ -25,9 +28,10 @@ namespace DimLayout.Core
     /// </summary>
     public readonly struct Move
     {
-        public readonly double Along, Across, Offset; public readonly TextMode Mode;
-        public Move(double along, double across, double offset, TextMode mode)
-        { Along = along; Across = across; Offset = offset; Mode = mode; }
+        public readonly double Along, Across, Offset, Turn; public readonly TextMode Mode;
+        /// <param name="turn">直徑標註繞圓心轉動的角度(弧度)。</param>
+        public Move(double along, double across, double offset, TextMode mode, double turn = 0)
+        { Along = along; Across = across; Offset = offset; Mode = mode; Turn = turn; }
         public double TextDistance => Math.Sqrt(Along * Along + Across * Across);
         public double Total => TextDistance + Math.Abs(Offset);
         public bool MovesText => TextDistance > 1e-9;
@@ -47,11 +51,14 @@ namespace DimLayout.Core
         public Obb Text;
         public List<DimSeg> Lines = new List<DimSeg>();
 
+        public TextPlace TextPlace;     // 樣式規定的文字位置
+        public double TextOffset;       // 樣式規定的文字與標註線間隙(圖形單位), 0=未知
+
         public V2 Dir = new V2(1, 0);   // 標註線方向(半徑類為徑向, 座標類為引線末段方向)
         public V2 P1, P2;               // 兩個測量點
         public V2 LinePt;               // 標註線定位點
-        public V2 Center;               // 角度標註圓心
-        public double Radius;           // 角度標註圓弧半徑
+        public V2 Center;               // 角度標註圓心; 半徑/直徑標註所在圓的圓心
+        public double Radius;           // 角度標註圓弧半徑; 直徑標註所在圓的半徑(0=不可轉動)
 
         /// <summary>線性標註: 從測量點指向標註線的法向。</summary>
         public V2 Outward
@@ -72,6 +79,7 @@ namespace DimLayout.Core
                 if (rt < 1e-9) return default;
                 return Center + (r.Unit * (rt + m.Across + m.Offset)).Rotate(m.Along / rt) - Text.C;
             }
+            if (m.Turn != 0) return Text.C.RotateAbout(Center, m.Turn) - Text.C;
             V2 s = Dir * m.Along + Dir.Perp * m.Across;
             return Kind == DimKind.Linear ? s + Outward * m.Offset : s;
         }
@@ -100,6 +108,15 @@ namespace DimLayout.Core
                         : new DimSeg(new Seg(Center + (d.Seg.A - Center) * k, Center + (d.Seg.B - Center) * k), d.Kind));
                 r.Radius = Radius + m.Offset;
                 if (m.Mode == TextMode.Leader) AddLeader(r, Center + (Text.C - Center).Unit * r.Radius);
+                return r;
+            }
+
+            if (m.Turn != 0)
+            {
+                foreach (DimSeg d in Lines) r.Lines.Add(new DimSeg(new Seg(d.Seg.A.RotateAbout(Center, m.Turn), d.Seg.B.RotateAbout(Center, m.Turn)), d.Kind));
+                r.P1 = P1.RotateAbout(Center, m.Turn); r.P2 = P2.RotateAbout(Center, m.Turn); r.LinePt = LinePt.RotateAbout(Center, m.Turn);
+                r.Dir = Dir.Rotate(m.Turn);
+                if (Math.Abs(Text.U.Cross(Dir)) < 0.02) r.Text = new Obb(r.Text.C, Text.U.Rotate(m.Turn), Text.HW, Text.HH);   // 文字與引線平行時一起轉
                 return r;
             }
 

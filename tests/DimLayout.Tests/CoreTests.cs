@@ -128,6 +128,8 @@ namespace DimLayout.Tests
         }
 
         // ---------- 整理 ----------
+        private static LayoutSettings Wide() => new LayoutSettings { FirstRow = 10, RowSpacing = 8 };
+
         [Theory]
         [InlineData(0, 1)] [InlineData(30, 1)] [InlineData(90, 20)] [InlineData(217, 20)]
         public void Arrange_SmallInsideTotalOutside(double deg, double scale)
@@ -145,7 +147,7 @@ namespace DimLayout.Tests
             DimModel h1 = T.Dim(s, R(60, 0), R(80, 0), 31 * scale, 10 * scale, 3.5 * scale, scale);
             DimModel below = T.Dim(s, R(0, -50), R(200, -50), -4 * scale, 10 * scale, 3.5 * scale, scale);
             var e = new OverlapEngine(s);
-            T.Shift(s, ArrangePlanner.Plan(s.Dims, e, new LayoutSettings()).Shifts);
+            ArrangePlanner.Execute(ArrangePlanner.Plan(s.Dims, e, Wide()), e, new FakeApplier());
             double V(DimModel d) => s.Dims[d.Index].LinePt.Rotate(-a).Y / scale;
             Assert.Equal(13, V(h1), 6);     // 凸起 3 + 首排 10
             Assert.Equal(21, V(c1), 6);
@@ -160,9 +162,10 @@ namespace DimLayout.Tests
             var s = new Scene();
             T.Dim(s, P(0, 0), P(100, 0), 30);
             T.Dim(s, P(0, -300), P(100, -300), 5);
-            ArrangeResult r = ArrangePlanner.Plan(s.Dims, new OverlapEngine(s), new LayoutSettings());
+            var e = new OverlapEngine(s);
+            ArrangeResult r = ArrangePlanner.Plan(s.Dims, e, Wide());
             Assert.Equal(2, r.Clusters);
-            T.Shift(s, r.Shifts);
+            ArrangePlanner.Execute(r, e, new FakeApplier());
             Assert.Equal(10, s.Dims[0].LinePt.Y, 6);
             Assert.Equal(-290, s.Dims[1].LinePt.Y, 6);
         }
@@ -172,8 +175,9 @@ namespace DimLayout.Tests
         {
             var s = new Scene();
             T.Dim(s, P(0, 0), P(100, 0), 7); T.Dim(s, P(0, 0), P(40, 0), 9); T.Dim(s, P(20, 0), P(70, 0), 12);
-            T.Shift(s, ArrangePlanner.Plan(s.Dims, new OverlapEngine(s), new LayoutSettings()).Shifts);
-            Assert.Empty(ArrangePlanner.Plan(s.Dims, new OverlapEngine(s), new LayoutSettings()).Shifts);
+            var e = new OverlapEngine(s);
+            ArrangePlanner.Execute(ArrangePlanner.Plan(s.Dims, e, new LayoutSettings()), e, new FakeApplier());
+            Assert.Empty(ArrangePlanner.Plan(s.Dims, e, new LayoutSettings()).Moves);
             Assert.Empty(AlignPlanner.SnapRows(s.Dims, new LayoutSettings()));
         }
 
@@ -321,6 +325,11 @@ namespace DimLayout.Tests
                 new LayoutSettings { TextGap = 2.5, ObstacleLayers = "*,~軸線" }.Save(f);
                 LayoutSettings s = LayoutSettings.Load(f);
                 Assert.Equal((2.5, "*,~軸線"), (s.TextGap, s.ObstacleLayers));
+                // 舊版檔案: 沒改過的舊預設值換成新值, 改過的保留
+                string Old(string first) => $"<LayoutSettings><FirstRow>{first}</FirstRow><RowSpacing>8</RowSpacing></LayoutSettings>";
+                File.WriteAllText(f, Old("10")); Assert.Equal((6.0, 5.0), (LayoutSettings.Load(f).FirstRow, LayoutSettings.Load(f).RowSpacing));
+                File.WriteAllText(f, Old("12")); Assert.Equal((12.0, 8.0), (LayoutSettings.Load(f).FirstRow, LayoutSettings.Load(f).RowSpacing));
+                new LayoutSettings { FirstRow = 10, RowSpacing = 8 }.Save(f); Assert.Equal(10, LayoutSettings.Load(f).FirstRow);
                 File.WriteAllText(f, "壞檔案");
                 Assert.Equal(1.0, LayoutSettings.Load(f).TextGap);
             }

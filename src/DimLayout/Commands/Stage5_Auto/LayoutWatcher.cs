@@ -178,7 +178,7 @@ namespace DimLayout.Commands
                     s.Scene = BuildScene(s, c, out bool tooMany);
                     if (tooMany) { TooMany(s); return; }
                     needed = s.Scene.Movable.Any() && (s.Scene.Engine.DetectAll().Count > 0
-                        || (_mode == AutoLayoutMode.Full && ArrangePlanner.Plan(s.Scene.Movable, s.Scene.Engine, s.Set).Shifts.Count > 0));
+                        || (_mode == AutoLayoutMode.Full && ArrangePlanner.Plan(s.Scene.Movable, s.Scene.Engine, s.Set).Moves.Count > 0));
                 }
                 if (!needed) return;
                 w.Request = c;
@@ -240,8 +240,9 @@ namespace DimLayout.Commands
                     var ed = new DimEditor(s.Db, s.Scene);
                     int before = s.Scene.Engine.DetectAll(s.Tick).Count, arranged = 0;
                     if (_mode == AutoLayoutMode.Full)
-                        arranged = ed.ShiftLines(ArrangePlanner.Plan(s.Scene.Movable, s.Scene.Engine, s.Set, s.Tick).Shifts, s.Scene.Engine, s.Tick);
-                    AvoidResult r = new AvoidSolver(s.Scene.Engine, s.Set, ed, s.Tick).Run();
+                        arranged = ArrangePlanner.Execute(ArrangePlanner.Plan(s.Scene.Movable, s.Scene.Engine, s.Set, s.Tick), s.Scene.Engine, ed, s.Tick);
+                    AvoidResult r = AvoidSolver.RunAll(s.Scene.Engine, s.Set, ed, s.Tick);
+                    arranged += r.Rows;
                     s.Print(Lang.T($"自動重排: 整理 {arranged} 個, 避讓 {r.Moved.Count} 個標註; 附近重疊 {before} 處 -> {r.After} 處。輸入 U 可單獨復原。",
                         $"自动重排: 整理 {arranged} 个, 避让 {r.Moved.Count} 个标注; 附近重叠 {before} 处 -> {r.After} 处。输入 U 可单独撤销。",
                         $"Automatic re-layout: {arranged} arranged, {r.Moved.Count} moved to avoid; nearby overlaps {before} -> {r.After}. U undoes only this step."));

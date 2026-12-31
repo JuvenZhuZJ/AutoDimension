@@ -16,7 +16,7 @@ namespace DimLayout.Cad
         /// <summary>修改前的位置參數。避讓每次都從這裡出發, 而不是在上次結果上累加。</summary>
         private sealed class Original
         {
-            public Point3d Text, Place; public bool DefaultText; public int Tmove;
+            public Point3d Text, Place, Chord, Far; public bool DefaultText; public int Tmove;
         }
 
         /// <summary>絕不允許改變的內容。</summary>
@@ -45,8 +45,9 @@ namespace DimLayout.Cad
                     case AlignedDimension a: return new[] { a.XLine1Point, a.XLine2Point };
                     case LineAngularDimension2 l: return new[] { l.XLine1Start, l.XLine1End, l.XLine2Start, l.XLine2End };
                     case Point3AngularDimension p: return new[] { p.CenterPoint, p.XLine1Point, p.XLine2Point };
-                    case RadialDimension r: return new[] { r.Center, r.ChordPoint };
-                    case DiametricDimension x: return new[] { x.ChordPoint, x.FarChordPoint };
+                    // 轉動時弦點在圓上移動, 圓心不變; 半徑/直徑由測量值核對
+                    case RadialDimension r: return new[] { r.Center };
+                    case DiametricDimension x: return new[] { x.ChordPoint + (x.FarChordPoint - x.ChordPoint) / 2 };
                     case OrdinateDimension o: return new[] { o.Origin, o.DefiningPoint };
                     default: return new Point3d[0];
                 }
@@ -75,6 +76,7 @@ namespace DimLayout.Cad
                     if (!org.DefaultText) d.TextPosition = Add(org.Text, shift);
                     return;
                 }
+                if (o.Kind == DimKind.Radial) Turn(d, org, o.Center, m.Turn);
                 if (o.Kind == DimKind.Linear) SetPlace(d, Add(org.Place, o.Outward * m.Offset));
                 else if (o.Kind == DimKind.Angular)
                     SetPlace(d, Add(org.Place, (GeometryReader.To2(org.Place) - o.Center).Unit * m.Offset));
@@ -89,6 +91,7 @@ namespace DimLayout.Cad
 
         public void Accept() { _nested.Commit(); End(); }
         public void Reject() { _nested.Abort(); End(); }
+        public void Rebase() => _orig.Clear();
         private void End() { _nested.Dispose(); _nested = null; }
 
         // ---------------- 對齊/整理 ----------------
@@ -145,9 +148,24 @@ namespace DimLayout.Cad
         private Original OriginalOf(int i, Dimension d)
         {
             if (!_orig.TryGetValue(i, out Original o))
-                _orig[i] = o = new Original { Text = d.TextPosition, DefaultText = d.UsingDefaultTextPosition, Tmove = d.Dimtmove, Place = GetPlace(d) };
+                _orig[i] = o = new Original { Text = d.TextPosition, DefaultText = d.UsingDefaultTextPosition, Tmove = d.Dimtmove, Place = GetPlace(d),
+                    Chord = d is RadialDimension r ? r.ChordPoint : d is DiametricDimension x ? x.ChordPoint : default,
+                    Far = d is DiametricDimension y ? y.FarChordPoint : default };
             return o;
         }
+        /// <summary>把半徑/直徑標註的弦點繞圓心轉動; 角度為 0 時恢復原位。</summary>
+        private static void Turn(Dimension d, Original org, V2 center, double angle)
+        {
+            Point3d R(Point3d p)
+            {
+                if (angle == 0) return p;
+                V2 q = GeometryReader.To2(p).RotateAbout(center, angle);
+                return new Point3d(q.X, q.Y, p.Z);
+            }
+            if (d is RadialDimension r) { if (!r.ChordPoint.IsEqualTo(R(org.Chord))) r.ChordPoint = R(org.Chord); }
+            else if (d is DiametricDimension x && !x.ChordPoint.IsEqualTo(R(org.Chord))) { x.ChordPoint = R(org.Chord); x.FarChordPoint = R(org.Far); }
+        }
+
         private static Point3d Add(Point3d p, V2 v) => new Point3d(p.X + v.X, p.Y + v.Y, p.Z);
 
         private static Point3d GetPlace(Dimension d)

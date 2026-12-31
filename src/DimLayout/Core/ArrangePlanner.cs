@@ -6,7 +6,8 @@ namespace DimLayout.Core
 {
     public sealed class ArrangeResult
     {
-        public List<LineShift> Shifts = new List<LineShift>();
+        /// <summary>每個要改動的標註的整體移動(標註線外移和文字位置)。</summary>
+        public List<(int dim, Move move)> Moves = new List<(int, Move)>();
         public int Clusters;        // 整理的標註組數
         public int Widened;         // 因文字較高而加大排距的組數
     }
@@ -17,7 +18,8 @@ namespace DimLayout.Core
     /// 2. 沿線方向、法向範圍都相接的標註歸為一簇, 從而把不同視圖分開;
     /// 3. 目前共線且首尾相接的連續標註視為一個整體(鏈);
     /// 4. 按鏈內最大單個尺寸、再按總跨度從小到大放置, 與內側各排跨度重疊時放到更外一排;
-    /// 5. 首排從圖形外邊界起算, 各排等距。
+    /// 5. 首排從圖形外邊界起算, 各排等距; 距離至少能容納兩排之間的文字;
+    /// 6. 文字留在自己的標註線旁(見 RowText); 同排確實放不下時, 把該標註移到新的一排。
     /// </summary>
     public static class ArrangePlanner
     {
@@ -46,20 +48,67 @@ namespace DimLayout.Core
             return groups;
         }
 
+        /// <param name="onlyBad">只處理有重疊或文字已遠離標註線的組, 而且標註線只外移不內移(避讓用)。</param>
         public static ArrangeResult Plan(IEnumerable<DimModel> dims, OverlapEngine engine, LayoutSettings s,
-                                         Action checkCancel = null)
+                                         Action checkCancel = null, bool onlyBad = false)
         {
+            HashSet<int> bad = null;
+            if (onlyBad)
+            {
+                bad = new HashSet<int>();
+                foreach (Conflict c in engine.DetectAll(checkCancel)) { bad.Add(c.A); if (c.Kind != ConflictKind.TextGraphic) bad.Add(c.B); }
+            }
             var res = new ArrangeResult();
+            var undo = new List<DimModel>();
             foreach (List<DimModel> g in GroupByDirectionAndSide(dims))
             {
                 V2 u = AlignPlanner.Canonical(g[0].Dir), n = g[0].Outward;
                 foreach (List<DimModel> c in Clusters(g, u, n, s))
                 {
                     checkCancel?.Invoke();
-                    PlanCluster(c, u, n, engine, s, res);
+                    if (!onlyBad) { PlanCluster(c, u, n, engine, s, res, false); continue; }
+
+                    bool unclear = Cramped(c, u, n) || c.Any(d => RowText.Strayed(RowText.Measure(d, u, n)));
+                    if (!unclear && !c.Any(d => bad.Contains(d.Index))) continue;
+                    var part = new ArrangeResult();
+                    PlanCluster(c, u, n, engine, s, part, true);
+                    // 先在索引中試放: 重疊沒有減少(原本就難以辨認的組: 反而增加)時不採用
+                    int before = CountConflicts(c, engine);
+                    foreach (var (i, m) in part.Moves) engine.Replace(engine.Scene.Dims[i].Simulate(m));
+                    int after = CountConflicts(c, engine);
+                    if (after < before || (unclear && after == before))
+                    {
+                        undo.AddRange(c);
+                        res.Moves.AddRange(part.Moves); res.Clusters++; res.Widened += part.Widened;
+                    }
+                    else foreach (DimModel d in c) engine.Replace(d);
                 }
             }
+            foreach (DimModel d in undo) engine.Replace(d);     // 規劃不改變場景
             return res;
+        }
+
+        private static int CountConflicts(List<DimModel> c, OverlapEngine engine)
+        {
+            var t = new HashSet<Conflict>();
+            foreach (DimModel d in c) engine.Collect(engine.Scene.Dims[d.Index], null, t);
+            return t.Count;
+        }
+
+        /// <summary>標註線幾乎貼著測量點(尺寸界線太短), 或跨度重疊的兩排靠得太近。</summary>
+        private static bool Cramped(List<DimModel> c, V2 u, V2 n)
+        {
+            double V(DimModel d) => d.LinePt.Dot(n);
+            if (c.Any(d => V(d) - Math.Max(d.P1.Dot(n), d.P2.Dot(n)) < 0.8 * d.TextHeight)) return true;
+            List<DimModel> o = c.OrderBy(V).ToList();
+            for (int i = 0; i < o.Count; i++)
+                for (int j = i + 1; j < o.Count && V(o[j]) - V(o[i]) < o[i].TextHeight; j++)
+                {
+                    if (V(o[j]) - V(o[i]) < 0.05 * o[i].TextHeight) continue;   // 同一排
+                    var (a, b) = Span(o[i], u); var (x, y) = Span(o[j], u);
+                    if (Math.Min(b, y) - Math.Max(a, x) > 0.25 * o[i].TextHeight) return true;
+                }
+            return false;
         }
 
         /// <summary>全部標註組(方向、側、視圖都相同的標註)。</summary>
@@ -94,7 +143,7 @@ namespace DimLayout.Core
             return Enumerable.Range(0, count).GroupBy(Find).Select(x => x.Select(i => g[i]).ToList()).ToList();
         }
 
-        private static void PlanCluster(List<DimModel> c, V2 u, V2 n, OverlapEngine engine, LayoutSettings s, ArrangeResult res)
+        private static void PlanCluster(List<DimModel> c, V2 u, V2 n, OverlapEngine engine, LayoutSettings s, ArrangeResult res, bool outwardOnly)
         {
             double scale = c.Max(d => d.Scale), h = c.Max(d => d.TextHeight), eps = 0.25 * h;
             List<Chain> chains = BuildChains(c, u, n, eps);
@@ -110,30 +159,81 @@ namespace DimLayout.Core
             }
 
             double edge = FindEdge(c, u, n, engine, s.FirstRow * scale, eps);
-            double spacing = s.RowSpacing * scale;
-            // 公差等多行文字比排距還高時, 加大本組排距, 但各排仍然相等
-            double need = c.Where(d => d.HasText).Select(d => 2 * d.Text.Radius(n)).DefaultIfEmpty(0).Max() + s.TextGap * scale;
-            // 文字在標註線內側時(例如下方標註的文字在線上方), 首排要留出文字高度, 否則文字會壓在圖形上
-            double first = s.FirstRow * scale;
-            foreach (DimModel d in c)
+
+            var rows = new List<List<RowText.Item>>();
+            for (int k = placed.Max(x => x.Row); k >= 0; k--)
+                rows.Insert(0, placed.Where(x => x.Row == k).SelectMany(x => x.Dims).Select(d => RowText.Measure(d, u, n)).ToList());
+            var slots = new Dictionary<RowText.Item, RowText.Slot>();
+            for (int k = 0; k < rows.Count; k++)
             {
-                if (!d.HasText) continue;
-                double r = d.Text.Radius(n), side = (d.Text.C - d.LinePt).Dot(n);
-                if (Math.Abs(side) <= 2 * r) first = Math.Max(first, r - side + s.TextGap * scale);  // 已被引線拉遠的文字不計
+                List<RowText.Item> failed = RowText.Place(rows[k], rows.Skip(k + 1).SelectMany(x => x).ToList(), s.TextGap * scale, slots);
+                if (failed.Count == 0 || failed.Count == rows[k].Count) continue;
+                // 文字放不下的標註移到緊接的新一排, 本排重新安排(新一排的尺寸界線會穿過本排)
+                rows[k].RemoveAll(failed.Contains);
+                rows.Insert(k + 1, failed);
+                k--;
             }
-            bool rowsStacked = placed.Any(x => x.Row > 0);
-            if (rowsStacked && c.All(d => !d.HasText || Math.Abs(d.Text.U.Dot(n)) < 0.02) && need > spacing)
-            {
-                spacing = need; res.Widened++;
-            }
+
+            // 相鄰兩排之間要容納內排朝外的文字和外排朝內的文字; 各排等距
+            double Inner(List<RowText.Item> r) => r.Select(i => slots.TryGetValue(i, out var t) ? Math.Max(0, i.R - t.Side) : 0).DefaultIfEmpty(0).Max();
+            double Outer(List<RowText.Item> r) => r.Select(i => Math.Max(i.Stub, slots.TryGetValue(i, out var t) ? t.Side + i.R : 0)).DefaultIfEmpty(0).Max();
+            double gap = Math.Max(s.TextGap * scale, 0.3 * h), spacing = s.RowSpacing * scale;
+            double first = Math.Max(s.FirstRow * scale, Inner(rows[0]) + gap);
+            for (int k = 1; k < rows.Count; k++) spacing = Math.Max(spacing, Outer(rows[k - 1]) + Inner(rows[k]) + gap);
+            if (rows.Count > 1 && spacing > s.RowSpacing * scale + 1e-9) res.Widened++;
             res.Clusters++;
-            foreach (Chain ch in placed)
-                foreach (DimModel d in ch.Dims)
+
+            double line = edge + first;
+            foreach (List<RowText.Item> r in rows)
+            {
+                // 避讓時不把標註線往裡拉; 同一排取同一位置, 保持對齊
+                if (outwardOnly) line = Math.Max(line, r.Max(i => i.Dim.LinePt.Dot(n)));
+                foreach (RowText.Item i in r)
                 {
-                    double k = edge + first + ch.Row * spacing - d.LinePt.Dot(n);
-                    if (Math.Abs(k) > 1e-6) res.Shifts.Add(new LineShift(d.Index, n * k));
+                    double off = line - i.Dim.LinePt.Dot(n), along = 0, across = 0;
+                    if (slots.TryGetValue(i, out var t))
+                    {
+                        along = (t.Along - i.Along) * Math.Sign(i.Dim.Dir.Dot(u)); across = (t.Side - i.Side) * Math.Sign(i.Dim.Dir.Perp.Dot(n));
+                    }
+                    double tiny = 0.05 * i.H;   // 看不出差別的微調不做, 重複執行時結果不變
+                    if (Math.Abs(along) < tiny) along = 0;
+                    if (Math.Abs(across) < tiny) across = 0;
+                    if (Math.Abs(off) < 1e-6) off = 0;
+                    if (off != 0 || along != 0 || across != 0)
+                        res.Moves.Add((i.Dim.Index, new Move(along, across, off, across != 0 ? TextMode.Free : TextMode.Keep)));
                 }
+                line += spacing;
+            }
         }
+
+        /// <summary>
+        /// 把方案寫入圖面。AutoCAD 實際生成的文字與方案相差較大時, 退回為只移動標註線。返回移動的標註數量。
+        /// </summary>
+        public static int Execute(ArrangeResult plan, OverlapEngine engine, IMoveApplier ap, Action checkCancel = null)
+        {
+            int n = 0;
+            foreach (var (i, m) in plan.Moves)
+            {
+                checkCancel?.Invoke();
+                DimModel o = engine.Scene.Dims[i], real = ap.Apply(o, m);
+                if (real != null && !Matches(real, o.Simulate(m)))
+                {
+                    ap.Reject();
+                    real = m.Offset == 0 ? null : ap.Apply(o, new Move(0, 0, m.Offset, TextMode.Keep));
+                }
+                if (real == null) continue;
+                ap.Accept();
+                engine.Replace(real);
+                n++;
+            }
+            ap.Rebase();
+            return n;
+        }
+
+        /// <summary>實際結果是否與預測相符: 標註線到位, 文字偏差不超過一個字高。</summary>
+        internal static bool Matches(DimModel real, DimModel want) =>
+            Math.Abs((real.LinePt - want.LinePt).Dot(want.Outward)) < 0.1 * want.TextHeight
+            && (!real.HasText || (real.Text.C - want.Text.C).Length < want.TextHeight);
 
         /// <summary>共線且首尾相接的標註連成鏈。</summary>
         private static List<Chain> BuildChains(List<DimModel> c, V2 u, V2 n, double eps)

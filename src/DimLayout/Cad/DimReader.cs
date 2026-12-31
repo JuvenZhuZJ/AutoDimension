@@ -62,6 +62,14 @@ namespace DimLayout.Cad
             }
 
             m.Scale = _set.ScaleFor(dimScale, m.TextHeight);
+            m.TextOffset = Math.Abs(d.Dimgap) * dimScale;
+            switch (d.Dimtad)   // 0 居中, 1 上方, 2 外側, 3 JIS, 4 下方
+            {
+                case 0: m.TextPlace = TextPlace.Centered; break;
+                case 1: m.TextPlace = TextPlace.Above; break;
+                case 2: m.TextPlace = TextPlace.Outside; break;
+                case 4: m.TextPlace = TextPlace.Below; break;
+            }
 
             V2 off = BlockOffset(d, m, new V2(shift.X, shift.Y));
             if (off.Length > 0)
@@ -107,9 +115,9 @@ namespace DimLayout.Cad
                     Linear(m, lines, v.Unit, al.XLine1Point, al.XLine2Point, al.DimLinePoint, al.Oblique);
                     return;
                 case RadialDimension rd:
-                    Radial(m, lines, GeometryReader.To2(rd.Center), GeometryReader.To2(rd.ChordPoint)); return;
+                    Radial(m, lines, GeometryReader.To2(rd.Center), GeometryReader.To2(rd.ChordPoint), false); return;
                 case DiametricDimension dd:
-                    Radial(m, lines, GeometryReader.To2(dd.FarChordPoint), GeometryReader.To2(dd.ChordPoint)); return;
+                    Radial(m, lines, GeometryReader.To2(dd.FarChordPoint), GeometryReader.To2(dd.ChordPoint), true); return;
                 case OrdinateDimension o:
                     Ordinate(m, lines, GeometryReader.To2(o.LeaderEndPoint)); return;
                 case LineAngularDimension2 _:
@@ -177,9 +185,11 @@ namespace DimLayout.Cad
             if (b - a > 1e-6) m.Lines.Add(new DimSeg(new Seg(o + dir * a, o + dir * b), k));
         }
 
-        private static void Radial(DimModel m, List<Seg> lines, V2 from, V2 chord)
+        private static void Radial(DimModel m, List<Seg> lines, V2 from, V2 chord, bool diameter)
         {
             m.Kind = DimKind.Radial; m.P1 = from; m.P2 = m.LinePt = chord; m.Dir = (chord - from).Unit;
+            m.Center = diameter ? (from + chord) * 0.5 : from; 
+            m.Radius = diameter ? (chord - m.Center).Length : 0;   // 半徑標註可能標在圓弧上, 轉動會離開圓弧, 所以不轉
             foreach (Seg s in lines)
             {
                 bool along = Math.Abs((s.B - s.A).Unit.Cross(m.Dir)) < 0.01 && Math.Abs((s.Mid - chord).Cross(m.Dir)) < 0.1 * m.TextHeight;

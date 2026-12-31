@@ -29,9 +29,10 @@ namespace DimLayout.Commands
         internal static AvoidResult Execute(Session s, DimEditor ed)
         {
             PrintLimits(s);
-            AvoidResult r = new AvoidSolver(s.Scene.Engine, s.Set, ed, s.Tick).Run();
+            AvoidResult r = AvoidSolver.RunAll(s.Scene.Engine, s.Set, ed, s.Tick);
+            if (r.Rows > 0) s.Print(Lang.T($"排開: {r.Rows} 個標註整體外移或把文字放回標註線旁。", $"排开: {r.Rows} 个标注整体外移或把文字放回标注线旁。", $"Rows: {r.Rows} dimension(s) moved out as a whole or had their text put back beside the line."));
             int N(Strategy k) => r.Used.TryGetValue(k, out int v) ? v : 0;
-            s.Print(Lang.T($"避讓: 移動 {r.Moved.Count} 個標註, 迭代 {r.Iterations} 輪 (沿線移動 {N(Strategy.SlideText)}, 換側 {N(Strategy.FlipSide)}, ", $"避让: 移动 {r.Moved.Count} 个标注, 迭代 {r.Iterations} 轮 (沿线移动 {N(Strategy.SlideText)}, 换侧 {N(Strategy.FlipSide)}, ", $"Avoid: {r.Moved.Count} dimension(s) moved in {r.Iterations} iteration(s) (slid along line {N(Strategy.SlideText)}, flipped side {N(Strategy.FlipSide)}, ")
+            s.Print(Lang.T($"避讓: 移動 {r.Moved.Count} 個標註, 迭代 {r.Iterations} 輪 (沿線移動 {N(Strategy.SlideText)}, 換側 {N(Strategy.FlipSide)}, 轉動 {N(Strategy.Turn)}, ", $"避让: 移动 {r.Moved.Count} 个标注, 迭代 {r.Iterations} 轮 (沿线移动 {N(Strategy.SlideText)}, 换侧 {N(Strategy.FlipSide)}, 转动 {N(Strategy.Turn)}, ", $"Avoid: {r.Moved.Count} dimension(s) moved in {r.Iterations} iteration(s) (slid along line {N(Strategy.SlideText)}, flipped side {N(Strategy.FlipSide)}, turned {N(Strategy.Turn)}, ")
                 + Lang.T($"標註線外移 {N(Strategy.OffsetLine)}, 加引線 {N(Strategy.Leader)}; 試放後放棄 {r.Rejected} 次)", $"标注线外移 {N(Strategy.OffsetLine)}, 加引线 {N(Strategy.Leader)}; 试放后放弃 {r.Rejected} 次)", $"line moved out {N(Strategy.OffsetLine)}, leader added {N(Strategy.Leader)}; {r.Rejected} trial(s) rejected)"));
             return r;
         }

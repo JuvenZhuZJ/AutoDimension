@@ -54,5 +54,6 @@ namespace DimLayout.Tests
         public virtual DimModel Apply(DimModel o, Move m) { Applied++; return o.Simulate(m); }
         public void Accept() => Accepted++;
         public void Reject() => Rejected++;
+        public void Rebase() { }
     }
 }

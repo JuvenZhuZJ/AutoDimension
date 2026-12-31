@@ -61,7 +61,8 @@ namespace DimLayout.Tests
         {
             Scene s = Plate(scale); var set = new LayoutSettings();
             int before = new OverlapEngine(s).DetectAll().Count;
-            T.Shift(s, ArrangePlanner.Plan(s.Dims, new OverlapEngine(s), set).Shifts);
+            var e = new OverlapEngine(s);
+            ArrangePlanner.Execute(ArrangePlanner.Plan(s.Dims, e, set), e, new FakeApplier());
             T.Shift(s, AlignPlanner.SnapRows(s.Dims, set));
             int mid = new OverlapEngine(s).DetectAll().Count;
             AvoidResult r = T.Solve(s, set);
@@ -70,12 +71,94 @@ namespace DimLayout.Tests
             return (before, r, s);
         }
 
-        /// <summary>比例與字高不相稱時無法完全避開, 但部分改善仍應減少重疊。</summary>
+        /// <summary>比例與字高不相稱時, 單靠逐個避讓無法完全避開, 但部分改善仍應減少重疊。</summary>
         [Fact]
         public void TinyScale_CannotClearButImproves()
         {
-            var (_, r, _) = Auto(0.04);
+            AvoidResult r = T.Solve(Plate(0.04));
             Assert.InRange(r.After, 1, r.Before - 5);
+        }
+
+        /// <summary>標註線緊貼板邊的小板。避讓和一鍵排版都應把整個標註外移, 而不是把文字滑到遠處。</summary>
+        private static Scene Tight(double frac)
+        {
+            var s = new Scene(); const double g = 0.15, k = 0.8;
+            var o = new Obstacle { Label = "INSERT" };
+            V2[] c = { new V2(0, 0), new V2(16, 0), new V2(16, 9), new V2(0, 9) };
+            for (int i = 0; i < 4; i++) o.Segs.Add(new Seg(c[i], c[(i + 1) % 4]));
+            s.Obstacles.Add(o);
+            double[] x = { 0, 1.5, 6.375, 10.25, 14.5, 16 };
+            for (int i = 0; i < 5; i++) Dim(s, x[i], x[i + 1], false, -g, 0, i % 4 == 0 ? 1.2 : frac, i % 4 != 0, k);   // 0-4 下方
+            Dim(s, 0, 1.5, false, 9 + g, 9, 1.2, false, k); Dim(s, 1.5, 14.5, false, 9 + g, 9, 1.2, false, k);         // 5-8 上方
+            Dim(s, 14.5, 16, false, 9 + g, 9, 1.2, false, k); Dim(s, 0, 16, false, 9 + 2 * g, 9, 1.2, false, k);
+            Dim(s, 0, 1.5, true, -g, 0, 1.2, false, k); Dim(s, 1.5, 7.5, true, -g, 0, 0.7, false, k);                   // 9-12 左側
+            Dim(s, 7.5, 9, true, -g, 0, 1.2, false, k); Dim(s, 0, 9, true, -2 * g, 0, 0.7, false, k);
+            Dim(s, 0, 4.625, true, 16 + g, 16, frac, true, k); Dim(s, 4.625, 9, true, 16 + g, 16, frac, true, k);       // 13-14 右側
+            return s;
+        }
+
+        [Theory]
+        [InlineData(1.95, false)] [InlineData(1.95, true)] [InlineData(2.6, false)] [InlineData(2.6, true)]
+        public void TightPlate_WholeDimsMoveOutAndTextStaysBeside(double frac, bool auto)
+        {
+            Scene s = Tight(frac); var set = new LayoutSettings(); var e = new OverlapEngine(s);
+            if (auto) ArrangePlanner.Execute(ArrangePlanner.Plan(s.Dims, e, set), e, new FakeApplier());
+            AvoidResult r = AvoidSolver.RunAll(e, set, new FakeApplier());
+            Assert.Equal(0, r.After);
+            double Dist(DimModel d) => (d.LinePt - d.P1).Dot(d.Outward);
+            foreach (DimModel d in s.Dims)
+            {
+                Assert.True(Dist(d) >= 2 * H, d.Label);                                             // 尺寸界線夠長
+                double side = Math.Abs((d.Text.C - d.LinePt).Dot(d.Dir.Perp)) - d.Text.HH;
+                Assert.InRange(side, 0, H);                                                         // 文字緊鄰自己的標註線
+                double a = d.P1.Dot(d.Dir), b = d.P2.Dot(d.Dir), t = d.Text.C.Dot(d.Dir);
+                if (b - a > 2) Assert.InRange(t, a, b);                                             // 只有很短的尺寸放在箭頭外側
+                else Assert.InRange(Math.Max(a - t, t - b) - d.Text.HW, 0, H);
+            }
+            void Row(params int[] k) => Assert.All(k, i => Assert.Equal(Dist(s.Dims[k[0]]), Dist(s.Dims[i]), 6));
+            Row(5, 6, 7); Row(9, 10, 11); Row(13, 14);
+            if (frac < 2) Row(0, 1, 2, 3, 4);                                                       // 分數寬度接近間距時仍是一排
+            Assert.Equal(Dist(s.Dims[8]) - Dist(s.Dims[5]), Dist(s.Dims[12]) - Dist(s.Dims[9]), 6); // 排距一致
+            // 再執行一次不應改變
+            Assert.Empty(ArrangePlanner.Plan(s.Dims, e, set, onlyBad: true).Moves);
+        }
+
+        /// <summary>只選一部分標註時, 整組外移不得讓重疊變多; 沒有問題的標註不動。</summary>
+        [Fact]
+        public void RunAll_NeverWorseWithPartialSelection()
+        {
+            for (int seed = 0; seed < 40; seed++)
+            {
+                var rnd = new Random(seed); Scene s = Tight(rnd.Next(2) == 0 ? 1.95 : 2.6);
+                foreach (DimModel d in s.Dims) d.Movable = rnd.Next(3) > 0;
+                DimModel[] was = s.Dims.ToArray();
+                AvoidResult r = AvoidSolver.RunAll(new OverlapEngine(s), new LayoutSettings(), new FakeApplier());
+                Assert.True(r.After <= r.Before);
+                for (int i = 0; i < was.Length; i++)
+                {
+                    if (!was[i].Movable) Assert.Same(was[i], s.Dims[i]);
+                    Assert.Equal((was[i].P1, was[i].P2), (s.Dims[i].P1, s.Dims[i].P2));
+                }
+            }
+            var ok = new Scene(); T.Dim(ok, new V2(0, 0), new V2(50, 0), 25);
+            Assert.Equal(0, AvoidSolver.RunAll(new OverlapEngine(ok), new LayoutSettings(), new FakeApplier()).Rows);
+        }
+
+        [Fact]
+        public void Diameter_TurnsAroundCenterIntoFreeSpace()
+        {
+            var s = new Scene(); V2 c = new V2(50, 50), u = new V2(1, 0);
+            var d = new DimModel { Kind = DimKind.Radial, Target = true, Movable = true, HasText = true, Scale = 1, TextHeight = 3.5, Dir = u,
+                Center = c, Radius = 5, P1 = c - u * 5, P2 = c + u * 5, LinePt = c + u * 5, Text = new Obb(c + u * 14, u, 4, 1.75) };
+            d.Lines.Add(new DimSeg(new Seg(c - u * 5, c + u * 9), LineKind.DimLine));
+            s.Dims.Add(d);
+            for (double y = 47; y <= 53; y += 1) T.Line(s, 60, y, 90, y);
+            AvoidResult r = T.Solve(s);
+            Assert.Equal(0, r.After);
+            Assert.Equal(1, r.Used[Strategy.Turn]);
+            DimModel n = s.Dims[0];
+            Assert.Equal(5, (n.P2 - c).Length, 9); Assert.Equal(10, (n.P2 - n.P1).Length, 9);
+            Assert.Equal(0, (n.Text.C - c).Cross(n.Dir), 6);     // 文字仍在自己的引線上
         }
 
         /// <summary>各種標註比例下, 經 ScaleFor 修正後都必須全部避開。</summary>
@@ -86,7 +169,6 @@ namespace DimLayout.Tests
             var (before, r, s) = Auto(new LayoutSettings().ScaleFor(dimScale, H));
             Assert.True(before > 30);
             Assert.Equal(0, r.After);
-            Assert.True(r.Moved.Count > 0);
         }
 
         [Fact]

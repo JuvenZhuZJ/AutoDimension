@@ -13,6 +13,8 @@ namespace DimLayout.Core
         DimModel Apply(DimModel original, Move move);
         void Accept();
         void Reject();
+        /// <summary>以目前狀態作為之後 Apply 的原始位置。</summary>
+        void Rebase();
     }
 
     public sealed class AvoidResult
@@ -23,6 +25,8 @@ namespace DimLayout.Core
         public List<Conflict> Remaining = new List<Conflict>();
         /// <summary>預測可行但 AutoCAD 實際結果不合格而還原的次數。</summary>
         public int Rejected;
+        /// <summary>避讓之前按組排開的標註數。</summary>
+        public int Rows;
     }
 
     /// <summary>
@@ -31,9 +35,20 @@ namespace DimLayout.Core
     /// </summary>
     public sealed class AvoidSolver
     {
+        /// <summary>完整避讓: 先把有問題的整組標註外移並排好, 剩下的個別重疊再逐個處理。</summary>
+        public static AvoidResult RunAll(OverlapEngine engine, LayoutSettings set, IMoveApplier ap, Action checkCancel = null)
+        {
+            int before = engine.DetectAll(checkCancel).Count;
+            int rows = ArrangePlanner.Execute(ArrangePlanner.Plan(engine.Scene.Dims.Where(d => d.Movable).ToList(), engine, set, checkCancel, onlyBad: true),
+                                              engine, ap, checkCancel);
+            AvoidResult r = new AvoidSolver(engine, set, ap, checkCancel).Run();
+            r.Before = before; r.Rows = rows;
+            return r;
+        }
+
         private const int TriesPerStrategy = 3;
         private static readonly Strategy[] Order =
-            { Strategy.SlideText, Strategy.FlipSide, Strategy.OffsetLine, Strategy.Leader };
+            { Strategy.Turn, Strategy.SlideText, Strategy.FlipSide, Strategy.OffsetLine, Strategy.Leader };
 
         private readonly OverlapEngine _engine;
         private readonly LayoutSettings _set;
@@ -145,7 +160,17 @@ namespace DimLayout.Core
             DimModel o = _orig[i];
             Move c0 = _cur[i];
             double max = _set.MaxMove * o.Scale, step = Math.Max(o.TextHeight * 0.25, max / 400);
-            bool Good(Move m) => m.Total <= max + 1e-9 && Ok(o.Simulate(m), i, st, cur, near, true);
+            // 線性標註的文字必須留在自己的標註線旁; 引線也不能太長, 否則看不出歸屬
+            double lo = Math.Min(o.P1.Dot(o.Dir), o.P2.Dot(o.Dir)), hi = Math.Max(o.P1.Dot(o.Dir), o.P2.Dot(o.Dir));
+            double tw = o.Text.Radius(o.Dir), at = o.Text.C.Dot(o.Dir);
+            bool Beside(Move m)
+            {
+                if (o.Kind != DimKind.Linear || !o.HasText || !m.MovesText || m.Mode == TextMode.Leader) return true;
+                double c = at + m.Along;
+                if (2 * tw <= hi - lo ? c - tw >= lo && c + tw <= hi : c >= lo && c <= hi) return true;
+                return (c > hi && c - tw - hi <= 1.5 * o.TextHeight) || (c < lo && lo - c - tw <= 1.5 * o.TextHeight);
+            }
+            bool Good(Move m) => Beside(m) && m.Total <= max + 1e-9 && Ok(o.Simulate(m), i, st, cur, near, true);
 
             if (st == Strategy.SlideText || st == Strategy.OffsetLine)
             {
@@ -174,6 +199,18 @@ namespace DimLayout.Core
             }
 
             var list = new List<Move>();
+            if (st == Strategy.Turn)
+            {
+                // 直徑標註繞圓心轉到空處, 文字仍在自己的引線上。從小角度開始試
+                if (o.Kind != DimKind.Radial || o.Radius < 1e-9) yield break;
+                for (int k = 1; k <= 36; k++)
+                    foreach (int sign in k < 36 ? new[] { 1, -1 } : new[] { 1 })
+                    {
+                        var m = new Move(0, 0, 0, TextMode.Keep, sign * k * Math.PI / 36);
+                        if (o.TextShift(m).Length <= max && Ok(o.Simulate(m), i, st, cur, near, true)) yield return m;
+                    }
+                yield break;
+            }
             if (st == Strategy.FlipSide)
             {
                 if (o.Kind == DimKind.Ordinate || o.Kind == DimKind.Other) yield break;
@@ -190,8 +227,9 @@ namespace DimLayout.Core
                 double sx = Math.Max(o.TextHeight, max / 40), sy = Math.Max(o.TextHeight * 0.5, max / 40);
                 // 座標標註本身就有引線, 不改 DIMTMOVE
                 TextMode mode = o.Kind == DimKind.Ordinate ? TextMode.Keep : TextMode.Leader;
-                for (double y = 0; y <= max; y += sy)
-                    for (double x = 0; x * x + y * y <= max * max; x += sx)
+                double reach = Math.Min(max, 6 * o.TextHeight);
+                for (double y = 0; y <= reach; y += sy)
+                    for (double x = 0; x * x + y * y <= reach * reach; x += sx)
                     {
                         if (y < o.TextHeight && o.Kind != DimKind.Ordinate) continue; // 離標註線太近, 引線無意義
                         list.Add(new Move(x, y, c0.Offset, mode)); list.Add(new Move(x, -y, c0.Offset, mode));

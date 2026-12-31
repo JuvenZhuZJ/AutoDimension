@@ -8,9 +8,11 @@ namespace DimLayout.Core
     /// <summary>使用者設定。距離均為圖面毫米, 使用時乘以各標註自己的比例。</summary>
     public sealed class LayoutSettings
     {
+        private const int CurrentVersion = 2;
+        public int Version;                 // 儲存時寫入; 舊檔案沒有這一項
         public double TextGap = 1.0;        // 文字與其他物件的最小間隙
-        public double FirstRow = 10.0;      // 第一排到圖形的距離
-        public double RowSpacing = 8.0;     // 各排間距
+        public double FirstRow = 6.0;       // 第一排到圖形的距離
+        public double RowSpacing = 5.0;     // 各排間距
         public double MaxMove = 30.0;       // 最大移動距離
         public int MaxIterations = 10;      // 避讓最多迭代輪數
         public double ScaleOverride = 0;    // 0=自動取標註比例; >0=強制使用該比例
@@ -81,7 +83,10 @@ namespace DimLayout.Core
                 using (var r = new StreamReader(path))
                 {
                     var s = (LayoutSettings)new XmlSerializer(typeof(LayoutSettings)).Deserialize(r);
-                    return s != null && s.Validate() == null ? s : new LayoutSettings();
+                    if (s == null || s.Validate() != null) return new LayoutSettings();
+                    // 1.2.3 及以前的預設值偏大; 使用者沒有改過時換成新的預設值
+                    if (s.Version < 2 && s.FirstRow == 10 && s.RowSpacing == 8) { var d = new LayoutSettings(); s.FirstRow = d.FirstRow; s.RowSpacing = d.RowSpacing; }
+                    return s;
                 }
             }
             catch (Exception) { return new LayoutSettings(); }
@@ -90,6 +95,7 @@ namespace DimLayout.Core
         public void Save(string path = null)
         {
             path = path ?? DefaultPath;
+            Version = CurrentVersion;
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             using (var w = new StreamWriter(path))
                 new XmlSerializer(typeof(LayoutSettings)).Serialize(w, this);
