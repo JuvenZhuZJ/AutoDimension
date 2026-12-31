@@ -7,9 +7,9 @@ namespace DimLayout.Core
     public enum ConflictKind { TextText, TextLine, TextGraphic, LineLine }
 
     /// <summary>
-    /// 一处重叠。同一对对象的同类重叠只计一次。
-    /// TextLine: A 是文字所属标注, B 是线条所属标注(可以是同一标注的尺寸界线)。
-    /// TextGraphic: B 是障碍物下标。其余两类 A 小于 B。
+    /// 一處重疊。同一對物件的同類重疊只計一次。
+    /// TextLine: A 是文字所屬標註, B 是線條所屬標註(可以是同一標註的尺寸界線)。
+    /// TextGraphic: B 是障礙物下標。其餘兩類 A 小於 B。
     /// </summary>
     public readonly struct Conflict : IEquatable<Conflict>
     {
@@ -19,12 +19,12 @@ namespace DimLayout.Core
         public override bool Equals(object o) => o is Conflict c && Equals(c);
         public override int GetHashCode() => (((int)Kind * 397) ^ A) * 7919 ^ B;
 
-        /// <summary>这处重叠是否由标注 d 的文字造成(可通过移动 d 的文字解决)。</summary>
+        /// <summary>這處重疊是否由標註 d 的文字造成(可透過移動 d 的文字解決)。</summary>
         public bool InvolvesTextOf(int d) =>
             Kind == ConflictKind.TextText ? (A == d || B == d) : Kind != ConflictKind.LineLine && A == d;
     }
 
-    /// <summary>重叠侦测引擎。静态障碍物和标注分别建索引, 标注移动后可增量更新。</summary>
+    /// <summary>重疊偵測引擎。靜態障礙物和標註分別建索引, 標註移動後可增量更新。</summary>
     public sealed class OverlapEngine
     {
         public readonly Scene Scene;
@@ -56,7 +56,7 @@ namespace DimLayout.Core
             _items[d.Index] = list;
         }
 
-        /// <summary>标注移动后更新模型和索引。</summary>
+        /// <summary>標註移動後更新模型和索引。</summary>
         public void Replace(DimModel d)
         {
             foreach (GridItem it in _items[d.Index]) _dims.Remove(it);
@@ -64,14 +64,14 @@ namespace DimLayout.Core
             Insert(d);
         }
 
-        /// <summary>矩形区域内的静态图元。</summary>
+        /// <summary>矩形區域內的靜態圖元。</summary>
         public void QueryStatic(in Box box, List<GridItem> result) => _static.Query(box, result);
 
         /// <summary>
-        /// 求标注 g(可以是假想位置)与其他对象的全部重叠。
-        /// gap 为 null: 侦测真实重叠, 文字框收缩 5% 字高以忽略仅仅相切的情况;
-        /// gap 有值: 文字框外扩 gap, 用来检查候选位置是否留够间隙。
-        /// accept 返回 false 时立即停止并返回 false。
+        /// 求標註 g(可以是假想位置)與其他物件的全部重疊。
+        /// gap 為 null: 偵測真實重疊, 文字框收縮 5% 字高以忽略僅僅相切的情況;
+        /// gap 有值: 文字框外擴 gap, 用來檢查候選位置是否留夠間隙。
+        /// accept 返回 false 時立即停止並返回 false。
         /// </summary>
         public bool Collect(DimModel g, double? gap, HashSet<Conflict> result, Func<Conflict, bool> accept = null)
         {
@@ -87,7 +87,7 @@ namespace DimLayout.Core
             {
                 Obb t = g.Text.Inflate(Grow(g));
                 Box tb = t.Box;
-                foreach (DimSeg s in g.Lines)       // 自己的尺寸界线
+                foreach (DimSeg s in g.Lines)       // 自己的尺寸界線
                     if (s.Kind == LineKind.ExtLine && Geo.Overlap(t, s.Seg)
                         && !Add(new Conflict(ConflictKind.TextLine, g.Index, g.Index))) return false;
 
@@ -97,7 +97,7 @@ namespace DimLayout.Core
                     if (it.Owner == g.Index) continue;
                     if (it.IsText)
                     {
-                        // 两边都收缩/只外扩一侧, 与下面"线对别人文字"的处理一致
+                        // 兩邊都收縮/只外擴一側, 與下面"線對別人文字"的處理一致
                         Obb o = gap == null ? it.Obb.Inflate(Grow(Scene.Dims[it.Owner])) : it.Obb;
                         if (Geo.Overlap(t, o) && !Add(Pair(ConflictKind.TextText, g.Index, it.Owner))) return false;
                     }
@@ -112,7 +112,7 @@ namespace DimLayout.Core
 
             double eps = 0.05 * g.TextHeight;
             double near = Math.Max(gap ?? 0, eps);
-            // 查询范围只需覆盖间隙; 收缩时用原框即可
+            // 查詢範圍只需覆蓋間隙; 收縮時用原框即可
             double pad = Math.Max(near, gap ?? 0);
             foreach (DimSeg s in g.Lines)
             {
@@ -135,7 +135,7 @@ namespace DimLayout.Core
 
         private static Conflict Pair(ConflictKind k, int a, int b) => new Conflict(k, Math.Min(a, b), Math.Max(a, b));
 
-        /// <summary>侦测所有与选中标注有关的重叠, 结果顺序稳定。</summary>
+        /// <summary>偵測所有與選中標註有關的重疊, 結果順序穩定。</summary>
         public List<Conflict> DetectAll(Action checkCancel = null)
         {
             var set = new HashSet<Conflict>();
@@ -148,7 +148,7 @@ namespace DimLayout.Core
             return set.OrderBy(c => c.A).ThenBy(c => c.Kind).ThenBy(c => c.B).ToList();
         }
 
-        /// <summary>重叠处的高亮框。</summary>
+        /// <summary>重疊處的高亮框。</summary>
         public List<Obb> Regions(Conflict c)
         {
             DimModel a = Scene.Dims[c.A];

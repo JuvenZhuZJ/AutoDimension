@@ -6,7 +6,7 @@ using DimLayout.Core;
 
 namespace DimLayout.Cad
 {
-    /// <summary>把 AutoCAD 图元转换成平面线段和旋转文字框。全程只读。</summary>
+    /// <summary>把 AutoCAD 圖元轉換成平面線段和旋轉文字框。全程唯讀。</summary>
     internal sealed class GeometryReader
     {
         internal sealed class Shape
@@ -18,7 +18,7 @@ namespace DimLayout.Cad
         private readonly Transaction _tr;
         private readonly Func<ObjectId, bool> _layerHidden;
         private readonly Dictionary<ObjectId, Shape> _blocks = new Dictionary<ObjectId, Shape>();
-        /// <summary>未参与检测的图元类型及数量, 用于如实报告。</summary>
+        /// <summary>未參與檢測的圖元類型及數量, 用於如實報告。</summary>
         public readonly SortedDictionary<string, int> Ignored = new SortedDictionary<string, int>();
 
         public GeometryReader(Transaction tr, Func<ObjectId, bool> layerHidden) { _tr = tr; _layerHidden = layerHidden; }
@@ -30,9 +30,9 @@ namespace DimLayout.Cad
             switch (e)
             {
                 case MText mt: if (TryMText(mt, out Obb mb)) s.Texts.Add(mb); break;
-                case AttributeDefinition ad when !ad.Constant || ad.Invisible: break; // 块定义中的属性不显示
+                case AttributeDefinition ad when !ad.Constant || ad.Invisible: break; // 塊定義中的屬性不顯示
                 case DBText t: if (TryDBText(t, out Obb tb)) s.Texts.Add(tb); break;
-                case Table tab: s.Texts.Add(ExtentsBox(tab)); break;     // Table 派生自 BlockReference, 必须先判断
+                case Table tab: s.Texts.Add(ExtentsBox(tab)); break;     // Table 派生自 BlockReference, 必須先判斷
                 case BlockReference br: ReadBlock(br, s, depth); break;
                 case Leader l:
                     for (int i = 1; i < l.NumVertices; i++) s.Segs.Add(new Seg(To2(l.VertexAt(i - 1)), To2(l.VertexAt(i))));
@@ -40,17 +40,17 @@ namespace DimLayout.Cad
                 case MLeader ml: ReadExploded(ml, s, depth); break;
                 case FeatureControlFrame _: s.Texts.Add(ExtentsBox(e)); break;
                 case Solid so:
-                    // Solid 的 2、3 号顶点是交叉排列的
+                    // Solid 的 2、3 號頂點是交叉排列的
                     AddLoop(s, so.GetPointAt(0), so.GetPointAt(1), so.GetPointAt(3), so.GetPointAt(2)); break;
                 case Xline _:
                 case Ray _:
-                case Hatch _: Skip(e); break;       // 构造线、填充不作障碍物
+                case Hatch _: Skip(e); break;       // 構造線、填充不作障礙物
                 case DBPoint _:
                 case Viewport _: break;
                 case Line ln: s.Segs.Add(new Seg(To2(ln.StartPoint), To2(ln.EndPoint))); break;
                 case Polyline pl: ReadPolyline(pl, s); break;
                 case Curve c: ReadCurve(c, s); break;
-                default: Skip(e); break;            // 三维实体、代理对象、图像等
+                default: Skip(e); break;            // 三維實體、代理物件、影像等
             }
         }
 
@@ -60,7 +60,7 @@ namespace DimLayout.Cad
             Ignored.TryGetValue(n, out int c); Ignored[n] = c + 1;
         }
 
-        /// <summary>单个图元读取失败时跳过并计数, 不影响其他图元。</summary>
+        /// <summary>單個圖元讀取失敗時跳過並計數, 不影響其他圖元。</summary>
         public void ReadSafe(Entity e, Shape s, int depth = 0)
         {
             try { Read(e, s, depth); }
@@ -68,21 +68,21 @@ namespace DimLayout.Cad
         }
 
         // ---------------- 文字 ----------------
-        /// <summary>多行文字的实际范围: 由 ActualWidth/ActualHeight、对正方式和 Direction(WCS) 求出旋转后的框。</summary>
+        /// <summary>多行文字的實際範圍: 由 ActualWidth/ActualHeight、對正方式和 Direction(WCS) 求出旋轉後的框。</summary>
         public static bool TryMText(MText t, out Obb box)
         {
             box = default;
             double w = t.ActualWidth, h = t.ActualHeight;
             if (!(w > 1e-9 && h > 1e-9)) return false;
             V2 u = new V2(t.Direction.X, t.Direction.Y).Unit, v = t.Normal.Z < 0 ? -u.Perp : u.Perp;
-            int a = (int)t.Attachment; // TopLeft=1 ... BottomRight=9, 先列后行
+            int a = (int)t.Attachment; // TopLeft=1 ... BottomRight=9, 先列後行
             if (a < 1 || a > 9) { box = ExtentsBox(t); return true; }
             int col = (a - 1) % 3, row = (a - 1) / 3;
             box = new Obb(To2(t.Location) + u * ((1 - col) * w / 2) + v * ((row - 1) * h / 2), u, w / 2, h / 2);
             return true;
         }
 
-        /// <summary>单行文字: 在内存副本上转平, 取外框后再转回原角度。</summary>
+        /// <summary>單行文字: 在記憶體副本上轉平, 取外框後再轉回原角度。</summary>
         private static bool TryDBText(DBText t, out Obb box)
         {
             box = default;
@@ -104,7 +104,7 @@ namespace DimLayout.Cad
                 Math.Max(1e-9, (x.MaxPoint.X - x.MinPoint.X) / 2), Math.Max(1e-9, (x.MaxPoint.Y - x.MinPoint.Y) / 2));
         }
 
-        // ---------------- 曲线 ----------------
+        // ---------------- 曲線 ----------------
         private static void AddLoop(Shape s, params Point3d[] p)
         {
             for (int i = 0; i < p.Length; i++) s.Segs.Add(new Seg(To2(p[i]), To2(p[(i + 1) % p.Length])));
@@ -126,10 +126,10 @@ namespace DimLayout.Cad
             double a = c.StartParam, b = c.EndParam;
             if (!(b > a) || double.IsInfinity(b - a)) return;
             int n;
-            if (c is Circle || c is Arc || c is Ellipse) n = Geo.ArcSteps(b - a);   // 参数即弧度
+            if (c is Circle || c is Arc || c is Ellipse) n = Geo.ArcSteps(b - a);   // 引數即弧度
             else if (c is Polyline3d) n = (int)Math.Ceiling(b - a);
             else if (c is Polyline2d) n = 8 * (int)Math.Ceiling(b - a);
-            else n = 100;                                                            // 样条等
+            else n = 100;                                                            // 樣條等
             Sample(c, a, b, Math.Min(n, 20000), s);
         }
 
@@ -144,8 +144,8 @@ namespace DimLayout.Cad
             }
         }
 
-        // ---------------- 块和多重引线 ----------------
-        /// <summary>在内存中求引线的显示图形, 不写入图纸, 不影响原对象。</summary>
+        // ---------------- 塊和多重引線 ----------------
+        /// <summary>在記憶體中求引線的顯示圖形, 不寫入圖面, 不影響原物件。</summary>
         private void ReadExploded(Entity e, Shape s, int depth)
         {
             using (var parts = new DBObjectCollection())
@@ -162,7 +162,7 @@ namespace DimLayout.Cad
             if (depth >= 16) return;
             if (!_blocks.TryGetValue(br.BlockTableRecord, out Shape def))
             {
-                // 每个块定义只解析一次, 重复插入时直接变换
+                // 每個塊定義只解析一次, 重複插入時直接變換
                 _blocks[br.BlockTableRecord] = def = new Shape();
                 var btr = (BlockTableRecord)_tr.GetObject(br.BlockTableRecord, OpenMode.ForRead);
                 foreach (ObjectId id in btr)
@@ -178,7 +178,7 @@ namespace DimLayout.Cad
             for (int r = 0; r < rows; r++)
                 for (int c = 0; c < cols; c++)
                 {
-                    // 阵列间距沿块的旋转方向, 不受比例影响
+                    // 陣列間距沿塊的旋轉方向, 不受比例影響
                     V2 off = new V2(c * dx, r * dy).Rotate(br.Rotation);
                     foreach (Seg g in def.Segs) s.Segs.Add(new Seg(Tx(m, g.A) + off, Tx(m, g.B) + off));
                     foreach (Obb o in def.Texts) s.Texts.Add(Tx(m, o).Move(off));

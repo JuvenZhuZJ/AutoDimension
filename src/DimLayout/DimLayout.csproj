@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <!-- net48: AutoCAD 2024(主要目标)。net8.0-windows: AutoCAD 2025/2026(仅验证过编译) -->
+    <!-- net48: AutoCAD 2024(主要目標)。net8.0-windows: AutoCAD 2025/2026(僅驗證過編譯) -->
     <TargetFrameworks>net48;net8.0-windows</TargetFrameworks>
     <LangVersion>9.0</LangVersion>
     <Nullable>disable</Nullable>
@@ -12,7 +12,7 @@
     <RootNamespace>DimLayout</RootNamespace>
     <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <!-- 分阶段编译: 1 侦测+设置, 2 +对齐, 3 +整理, 4 +避让, 5 +一键处理(默认, 完整功能) -->
+    <!-- 分階段編譯: 1 偵測+設定, 2 +對齊, 3 +整理, 4 +避讓, 5 +一鍵處理(預設, 完整功能) -->
     <Stage Condition="'$(Stage)' == ''">5</Stage>
   </PropertyGroup>
 
@@ -23,7 +23,7 @@
     <Compile Remove="Commands/Stage5_Auto/**" Condition="$(Stage) &lt; 5" />
   </ItemGroup>
 
-  <!-- Autodesk 官方 NuGet 引用包。ExcludeAssets=runtime: 不把 AutoCAD 的 DLL 复制到输出目录 -->
+  <!-- Autodesk 官方 NuGet 引用包。ExcludeAssets=runtime: 不把 AutoCAD 的 DLL 複製到輸出目錄 -->
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
     <PackageReference Include="AutoCAD.NET" Version="24.3.0" ExcludeAssets="runtime" />
     <Reference Include="System.IO.Compression" />

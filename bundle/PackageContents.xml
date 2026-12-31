@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 模板: 0.0.0 在打包时替换为实际版本号。自动更新会改写 AppVersion 和 ModuleName -->
-<ApplicationPackage SchemaVersion="1.0" AppVersion="0.0.0" Name="DimLayout" Description="标注自动排版" Author="DimLayout" ProductCode="{6D0B7C1E-3A52-4F0E-9E57-2C1B8D4F7A90}">
+<!-- 模板: 0.0.0 在打包時替換為實際版本號。自動更新會改寫 AppVersion 和 ModuleName -->
+<ApplicationPackage SchemaVersion="1.0" AppVersion="0.0.0" Name="DimLayout" Description="Dimension auto layout / 標註自動排版" Author="DimLayout" ProductCode="{6D0B7C1E-3A52-4F0E-9E57-2C1B8D4F7A90}" UpgradeCode="{B1F4A6D3-52C8-4E7B-8D19-7A3E60C5F214}">
   <CompanyDetails Name="DimLayout" />
   <Components Description="AutoCAD 2024">
     <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R24.3" SeriesMax="R24.3" />

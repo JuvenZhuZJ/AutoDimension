@@ -5,8 +5,8 @@ using System.Linq;
 namespace DimLayout.Core
 {
     /// <summary>
-    /// 把移动真正写入图纸的接口。Apply 后必须紧跟 Accept 或 Reject。
-    /// 返回 AutoCAD 重新生成后的实际几何; 返回 null 表示失败且已自行还原。
+    /// 把移動真正寫入圖面的介面。Apply 後必須緊跟 Accept 或 Reject。
+    /// 返回 AutoCAD 重新生成後的實際幾何; 返回 null 表示失敗且已自行還原。
     /// </summary>
     public interface IMoveApplier
     {
@@ -21,12 +21,12 @@ namespace DimLayout.Core
         public Dictionary<Strategy, int> Used = new Dictionary<Strategy, int>();
         public HashSet<int> Moved = new HashSet<int>();
         public List<Conflict> Remaining = new List<Conflict>();
-        /// <summary>预测可行但 AutoCAD 实际结果不合格而还原的次数。</summary>
+        /// <summary>預測可行但 AutoCAD 實際結果不合格而還原的次數。</summary>
         public int Rejected;
     }
 
     /// <summary>
-    /// 贪心避让。每接受一次移动, 该标注的重叠集合必然是原集合的真子集, 所以总重叠数严格递减, 必定收敛。
+    /// 貪心避讓。每接受一次移動, 該標註的重疊集合必然是原集合的真子集, 所以總重疊數嚴格遞減, 必定收斂。
     /// </summary>
     public sealed class AvoidSolver
     {
@@ -53,7 +53,7 @@ namespace DimLayout.Core
             var res = new AvoidResult { Before = _engine.DetectAll(_cancel).Count };
             for (int iter = 0; iter < _set.MaxIterations; iter++)
             {
-                // 本轮待处理: 自己文字有重叠的优先, 重叠多的优先
+                // 本輪待處理: 自己文字有重疊的優先, 重疊多的優先
                 var todo = new List<(int dim, int own, int all)>();
                 foreach (DimModel d in _engine.Scene.Dims)
                 {
@@ -69,7 +69,7 @@ namespace DimLayout.Core
                     _cancel();
                     if (TrySolve(it.dim, res)) moved++;
                 }
-                if (moved == 0) break; // 没有任何进展, 继续迭代结果也不会变
+                if (moved == 0) break; // 沒有任何進展, 繼續迭代結果也不會變
             }
             res.Remaining = _engine.DetectAll(_cancel);
             res.After = res.Remaining.Count;
@@ -86,7 +86,7 @@ namespace DimLayout.Core
         private bool TrySolve(int i, AvoidResult res)
         {
             DimModel now = _engine.Scene.Dims[i];
-            HashSet<Conflict> cur = True(now);  // 其他标注可能已移开, 重新计算
+            HashSet<Conflict> cur = True(now);  // 其他標註可能已移開, 重新計算
             if (cur.Count == 0) return false;
             bool ownText = cur.Any(c => c.InvolvesTextOf(i));
             var near = new HashSet<Conflict>();
@@ -94,7 +94,7 @@ namespace DimLayout.Core
 
             foreach (Strategy st in Order)
             {
-                // 移动文字只能解决自己文字的重叠
+                // 移動文字只能解決自己文字的重疊
                 if (st != Strategy.OffsetLine && !ownText) continue;
                 int tries = 0;
                 foreach (Move m in Feasible(i, st, cur, near))
@@ -116,13 +116,13 @@ namespace DimLayout.Core
                     if (++tries >= TriesPerStrategy) break;
                 }
             }
-            return false; // 四种方法都不行: 保留现位置, 由调用者标记
+            return false; // 四種方法都不行: 保留現位置, 由呼叫者標記
         }
 
         /// <summary>
-        /// 候选位置是否合格:
-        /// 不出现任何原来没有的重叠; 移动文字时自己文字的重叠必须全部消除; 外移标注线时必须全部消除。
-        /// checkGap 时还要求不新增"间隙不足"。
+        /// 候選位置是否合格:
+        /// 不出現任何原來沒有的重疊; 移動文字時自己文字的重疊必須全部消除; 外移標註線時必須全部消除。
+        /// checkGap 時還要求不新增"間隙不足"。
         /// </summary>
         private bool Ok(DimModel g, int i, Strategy st, HashSet<Conflict> cur, HashSet<Conflict> near, bool checkGap)
         {
@@ -133,7 +133,7 @@ namespace DimLayout.Core
                                                 c => May(c) || (near.Contains(c) && !cur.Contains(c)));
         }
 
-        /// <summary>按移动距离从小到大给出预测可行的位置(惰性求值)。</summary>
+        /// <summary>按移動距離從小到大給出預測可行的位置(惰性求值)。</summary>
         private IEnumerable<Move> Feasible(int i, Strategy st, HashSet<Conflict> cur, HashSet<Conflict> near)
         {
             DimModel o = _orig[i];
@@ -147,14 +147,14 @@ namespace DimLayout.Core
                 Move Make(double t) => st == Strategy.SlideText
                     ? new Move(t, 0, c0.Offset, TextMode.Keep)
                     : new Move(c0.Along, c0.Across, c0.Offset + t, c0.Mode);
-                // 坐标标注只能向外延长引线; 标注线只能外移
+                // 座標標註只能向外延長引線; 標註線只能外移
                 bool oneWay = st == Strategy.OffsetLine || o.Kind == DimKind.Ordinate;
                 for (double t = step; t <= max + step * 0.5; t += step)
                 {
                     foreach (double sign in oneWay ? new[] { 1.0 } : new[] { 1.0, -1.0 })
                     {
                         if (!Good(Make(sign * t))) continue;
-                        // 在"上一步不行"和"这一步可行"之间二分, 逼近最小移动距离
+                        // 在"上一步不行"和"這一步可行"之間二分, 逼近最小移動距離
                         double bad = t - step, good = t;
                         for (int k = 0; k < 4; k++)
                         {
@@ -180,14 +180,14 @@ namespace DimLayout.Core
             }
             else
             {
-                // 引线: 在文字四周的网格上找空位
+                // 引線: 在文字四周的網格上找空位
                 double sx = Math.Max(o.TextHeight, max / 40), sy = Math.Max(o.TextHeight * 0.5, max / 40);
-                // 坐标标注本身就有引线, 不改 DIMTMOVE
+                // 座標標註本身就有引線, 不改 DIMTMOVE
                 TextMode mode = o.Kind == DimKind.Ordinate ? TextMode.Keep : TextMode.Leader;
                 for (double y = 0; y <= max; y += sy)
                     for (double x = 0; x * x + y * y <= max * max; x += sx)
                     {
-                        if (y < o.TextHeight && o.Kind != DimKind.Ordinate) continue; // 离标注线太近, 引线无意义
+                        if (y < o.TextHeight && o.Kind != DimKind.Ordinate) continue; // 離標註線太近, 引線無意義
                         list.Add(new Move(x, y, c0.Offset, mode)); list.Add(new Move(x, -y, c0.Offset, mode));
                         if (x > 0) { list.Add(new Move(-x, y, c0.Offset, mode)); list.Add(new Move(-x, -y, c0.Offset, mode)); }
                     }
@@ -196,7 +196,7 @@ namespace DimLayout.Core
                 if (Good(m)) yield return m;
         }
 
-        /// <summary>翻到标注线另一侧所需的垂直位移。文字压在线上时, 两侧都可以。</summary>
+        /// <summary>翻到標註線另一側所需的垂直位移。文字壓線上上時, 兩側都可以。</summary>
         private IEnumerable<double> FlipDistances(DimModel o)
         {
             double rad, side;

@@ -6,7 +6,7 @@ using DimLayout.Core;
 
 namespace DimLayout.Cad
 {
-    /// <summary>从标注引用的匿名图块(*D)读取文字框和各线条, 生成 DimModel。</summary>
+    /// <summary>從標註引用的匿名圖塊(*D)讀取文字框和各線條, 生成 DimModel。</summary>
     internal sealed class DimReader
     {
         private readonly LayoutSettings _set;
@@ -15,11 +15,11 @@ namespace DimLayout.Cad
         public DimReader(Database db, LayoutSettings set)
         {
             _set = set;
-            // DIMSCALE=0(注释性或按布局缩放)时, 模型空间使用当前注释比例
+            // DIMSCALE=0(註釋性或按配置縮放)時, 模型空間使用目前註釋比例
             _annoFactor = 1;
             if (db.TileMode)
             {
-                double k = db.Cannoscale?.Scale ?? 1;   // 图纸单位/图形单位, 1:20 为 0.05
+                double k = db.Cannoscale?.Scale ?? 1;   // 圖面單位/圖形單位, 1:20 為 0.05
                 if (k > 1e-12) _annoFactor = 1 / k;
             }
         }
@@ -34,14 +34,14 @@ namespace DimLayout.Cad
             d is RotatedDimension || d is AlignedDimension || d is LineAngularDimension2 || d is Point3AngularDimension
             || d is RadialDimension || d is DiametricDimension || d is OrdinateDimension;
 
-        /// <summary>读取失败(没有图块、不在 XY 平面等)时返回 null。</summary>
+        /// <summary>讀取失敗(沒有圖塊、不在 XY 平面等)時返回 null。</summary>
         public DimModel Read(Transaction tr, Dimension d, int index)
         {
             if (d.DimBlockId.IsNull || Math.Abs(d.Normal.Z) < 0.9999) return null;
-            var m = new DimModel { Index = index, Label = "标注[" + d.Handle + "]", Scale = ScaleOf(d) };
+            var m = new DimModel { Index = index, Label = Lang.T("標註[", "标注[", "DIM[") + d.Handle + "]", Scale = ScaleOf(d) };
             m.TextHeight = Math.Max(1e-6, d.Dimtxt * m.Scale);
 
-            // 图块内坐标为 WCS; 被复制的标注可能共用图块并带有 DimBlockPosition 偏移
+            // 圖塊內座標為 WCS; 被複製的標註可能共用圖塊並帶有 DimBlockPosition 偏移
             Vector3d shift = d.DimBlockPosition.GetAsVector();
             var btr = (BlockTableRecord)tr.GetObject(d.DimBlockId, OpenMode.ForRead);
             var lines = new List<Seg>(); var arcs = new List<Arc>(); var shape = new GeometryReader.Shape();
@@ -51,7 +51,7 @@ namespace DimLayout.Cad
                 if (e is MText mt)
                 {
                     if (!GeometryReader.TryMText(mt, out Obb o)) continue;
-                    // 一般只有一个文字对象; 若有多个, 取面积最大的
+                    // 一般只有一個文字物件; 若有多個, 取面積最大的
                     if (m.HasText && o.HW * o.HH <= m.Text.HW * m.Text.HH) continue;
                     m.Text = o; m.HasText = true;
                     if (mt.TextHeight > 1e-9) m.TextHeight = mt.TextHeight;
@@ -61,7 +61,7 @@ namespace DimLayout.Cad
                 else if (e is Polyline pl)
                     for (int i = 1; i < pl.NumberOfVertices; i++)
                         lines.Add(new Seg(GeometryReader.To2(pl.GetPoint3dAt(i - 1)), GeometryReader.To2(pl.GetPoint3dAt(i))));
-                // 箭头(Solid 或块参照)、定义点不参与判断
+                // 箭頭(Solid 或塊參照)、定義點不參與判斷
             }
 
             V2 off = BlockOffset(d, m, new V2(shift.X, shift.Y));
@@ -70,7 +70,7 @@ namespace DimLayout.Cad
                 m.Text = m.Text.Move(off);
                 for (int i = 0; i < lines.Count; i++) lines[i] = new Seg(lines[i].A + off, lines[i].B + off);
             }
-            // DIMGAP 为负时文字带边框, 边框线不是标注线
+            // DIMGAP 為負時文字帶邊框, 邊框線不是標註線
             if (m.HasText && d.Dimgap < 0)
             {
                 Obb frame = m.Text.Inflate(2.2 * -d.Dimgap * m.Scale + 0.1 * m.TextHeight);
@@ -80,12 +80,14 @@ namespace DimLayout.Cad
             return m;
         }
 
-        /// <summary>有偏移时, 以 TextPosition(文字中心)为准判断图块坐标是否需要平移。</summary>
+        /// <summary>
+        /// 重新生成過的標註 DimBlockPosition 恆為 0, 圖塊座標就是 WCS。
+        /// 不為 0 時(整體平移過而未重新生成), 以 TextPosition(官方定義為文字正中點)反推平移量。
+        /// </summary>
         private static V2 BlockOffset(Dimension d, DimModel m, V2 shift)
         {
-            if (shift.Length < 1e-9 || !m.HasText) return default;
-            V2 want = GeometryReader.To2(d.TextPosition);
-            return (m.Text.C + shift - want).Length < (m.Text.C - want).Length ? shift : default;
+            if (shift.Length < 1e-9) return default;
+            return m.HasText ? GeometryReader.To2(d.TextPosition) - m.Text.C : shift;
         }
 
         private static bool Inside(Obb o, V2 p) =>
@@ -120,14 +122,14 @@ namespace DimLayout.Cad
                     foreach (Arc arc in arcs) AddArc(m, arc, off, LineKind.DimLine);
                     foreach (Seg s in lines)
                     {
-                        // 指向圆心的是尺寸界线, 其余是引线等
+                        // 指向圓心的是尺寸界線, 其餘是引線等
                         V2 u = (s.B - s.A).Unit;
                         bool radial = Math.Abs(u.Cross(s.Mid - m.Center)) < 0.02 * Math.Max(m.Radius, 1e-9);
                         m.Lines.Add(new DimSeg(s, radial ? LineKind.ExtLine : LineKind.Tail));
                     }
                     return;
             }
-            // 弧长、折弯半径等: 只作为障碍物
+            // 弧長、折彎半徑等: 只作為障礙物
             m.Kind = DimKind.Other;
             foreach (Seg s in lines) m.Lines.Add(new DimSeg(s, LineKind.Tail));
             foreach (Arc arc in arcs) AddArc(m, arc, off, LineKind.Tail);
@@ -157,12 +159,12 @@ namespace DimLayout.Cad
                 V2 u = (s.B - s.A).Unit;
                 if (Math.Abs(u.Cross(dir)) >= 0.01)
                 {
-                    // 垂直于标注线的是尺寸界线; 斜线是引线(界线倾斜时无法区分, 一律当作界线)
+                    // 垂直於標註線的是尺寸界線; 斜線是引線(界線傾斜時無法區分, 一律當作界線)
                     m.Lines.Add(new DimSeg(s, skew || Math.Abs(u.Dot(dir)) < 0.01 ? LineKind.ExtLine : LineKind.Tail));
                     continue;
                 }
                 if (skew) { m.Lines.Add(new DimSeg(s, LineKind.DimLine)); continue; }
-                // 两界线之间为标注线主体, 外侧(外置箭头的尾线)另行归类
+                // 兩界線之間為標註線主體, 外側(外置箭頭的尾線)另行歸類
                 double t0 = s.A.Dot(dir), t1 = s.B.Dot(dir);
                 V2 origin = s.A - dir * t0;
                 double x0 = Math.Min(t0, t1), x1 = Math.Max(t0, t1);
@@ -189,7 +191,7 @@ namespace DimLayout.Cad
         private static void Ordinate(DimModel m, List<Seg> lines, V2 end)
         {
             m.Kind = DimKind.Ordinate; m.LinePt = m.P1 = m.P2 = end;
-            // 引线末段(离引线端点最近的线段)的方向就是坐标轴方向
+            // 引線末段(離引線端點最近的線段)的方向就是座標軸方向
             double best = double.MaxValue;
             foreach (Seg s in lines)
             {

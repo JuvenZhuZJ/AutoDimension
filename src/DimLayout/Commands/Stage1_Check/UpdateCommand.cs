@@ -13,8 +13,8 @@ using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
 namespace DimLayout.Commands
 {
     /// <summary>
-    /// DLUPDATE 立即检查更新; 另外启动时自动检查(每天最多一次)。
-    /// 网络和磁盘操作在后台线程, 后台线程不调用任何 AutoCAD API, 提示信息在 Idle 事件中由主线程输出。
+    /// DLUPDATE 立即檢查更新; 另外啟動時自動檢查(每天最多一次)。
+    /// 網路和磁碟操作在背景執行緒, 背景執行緒不呼叫任何 AutoCAD API, 提示訊息在 Idle 事件中由主執行緒輸出。
     /// </summary>
     public sealed class UpdateCommand
     {
@@ -27,15 +27,18 @@ namespace DimLayout.Commands
         public void Update()
         {
             string v = Updater.Normalize(Self.GetName().Version).ToString();
-            bool started = Start(LayoutSettings.Load().UpdateSource, true);
+            LayoutSettings s = LayoutSettings.Load();
+            Lang.Use(s.Language);
+            bool started = Start(s.UpdateSource, true);
             AcApp.DocumentManager.MdiActiveDocument?.Editor.WriteMessage(
-                started ? $"\nDimLayout 当前版本 {v}, 正在后台检查更新..." : "\n正在检查更新, 请稍候。");
+                started ? Lang.T($"\nDimLayout 目前版本 {v}, 正在背景檢查更新...", $"\nDimLayout 当前版本 {v}, 正在后台检查更新...", $"\nDimLayout {v}: checking for updates in the background...") : Lang.T("\n正在檢查更新, 請稍候。", "\n正在检查更新, 请稍候。", "\nAn update check is already running, please wait."));
         }
 
-        /// <summary>插件加载时调用。</summary>
+        /// <summary>外掛載入時呼叫。</summary>
         internal static void OnStartup()
         {
             LayoutSettings s = LayoutSettings.Load();
+            Lang.Use(s.Language);
             if (!s.AutoUpdate || s.UpdateSource.Length == 0) return;
             try
             {
@@ -60,16 +63,16 @@ namespace DimLayout.Commands
                     UpdateStatus st = u.Run();
                     Directory.CreateDirectory(Path.GetDirectoryName(StampFile));
                     File.WriteAllText(StampFile, "");
-                    if (st == UpdateStatus.Installed) Messages.Enqueue($"DimLayout {u.Latest} 已安装, 重启 AutoCAD 后生效。");
-                    else if (st == UpdateStatus.AlreadyInstalled) Messages.Enqueue($"DimLayout {u.Latest} 此前已安装, 重启 AutoCAD 后生效。");
-                    else if (st == UpdateStatus.AvailableNotBundle) Messages.Enqueue($"DimLayout 有新版本 {u.Latest}。当前是用 NETLOAD 手动加载的, 无法自动安装, 请按说明安装 bundle。");
-                    else if (manual) Messages.Enqueue($"DimLayout 已是最新版本 {Updater.Normalize(cur)}。");
+                    if (st == UpdateStatus.Installed) Messages.Enqueue(Lang.T($"DimLayout {u.Latest} 已安裝, 重新啟動 AutoCAD 後生效。", $"DimLayout {u.Latest} 已安装, 重启 AutoCAD 后生效。", $"DimLayout {u.Latest} installed. Restart AutoCAD to use it."));
+                    else if (st == UpdateStatus.AlreadyInstalled) Messages.Enqueue(Lang.T($"DimLayout {u.Latest} 此前已安裝, 重新啟動 AutoCAD 後生效。", $"DimLayout {u.Latest} 此前已安装, 重启 AutoCAD 后生效。", $"DimLayout {u.Latest} is already installed. Restart AutoCAD to use it."));
+                    else if (st == UpdateStatus.AvailableNotBundle) Messages.Enqueue(Lang.T($"DimLayout 有新版本 {u.Latest}。目前是用 NETLOAD 手動載入的, 無法自動安裝, 請按說明安裝 bundle。", $"DimLayout 有新版本 {u.Latest}。当前是用 NETLOAD 手动加载的, 无法自动安装, 请按说明安装 bundle。", $"DimLayout {u.Latest} is available. This copy was loaded with NETLOAD and cannot update itself; install the bundle as described in the README."));
+                    else if (manual) Messages.Enqueue(Lang.T($"DimLayout 已是最新版本 {Updater.Normalize(cur)}。", $"DimLayout 已是最新版本 {Updater.Normalize(cur)}。", $"DimLayout {Updater.Normalize(cur)} is up to date."));
                 }
                 catch (System.Exception ex)
                 {
-                    // 自动检查失败(如断网)不打扰用户; 手动检查时给出原因
+                    // 自動檢查失敗(如斷網)不打擾使用者; 手動檢查時給出原因
                     System.Diagnostics.Trace.WriteLine(ex);
-                    if (manual) Messages.Enqueue("DimLayout 更新失败, 当前版本不受影响: " + ex.GetBaseException().Message);
+                    if (manual) Messages.Enqueue(Lang.T("DimLayout 更新失敗, 目前版本不受影響: ", "DimLayout 更新失败, 当前版本不受影响: ", "DimLayout update failed; the current version is unaffected: ") + ex.GetBaseException().Message);
                 }
                 finally { Volatile.Write(ref _running, 0); }
             });
@@ -78,7 +81,7 @@ namespace DimLayout.Commands
 
         private static void Flush(object sender, EventArgs e)
         {
-            // 先读状态再取消息, 保证最后一条消息不会漏掉
+            // 先讀狀態再取訊息, 保證最後一條訊息不會漏掉
             bool done = Volatile.Read(ref _running) == 0;
             var doc = AcApp.DocumentManager.MdiActiveDocument;
             if (doc == null) return;

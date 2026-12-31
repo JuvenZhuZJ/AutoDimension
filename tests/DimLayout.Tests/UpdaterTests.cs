@@ -17,7 +17,7 @@ namespace DimLayout.Tests
 
         public UpdaterTests()
         {
-            // 使用仓库中真正的 PackageContents.xml 模板
+            // 使用儲存庫中真正的 PackageContents.xml 模板
             DirectoryInfo d = new DirectoryInfo(AppContext.BaseDirectory);
             while (!File.Exists(Path.Combine(d.FullName, "dist.proj"))) d = d.Parent;
             Directory.CreateDirectory(Path.Combine(Bundle, "Contents", "1.0.0", "net48"));
@@ -51,7 +51,7 @@ namespace DimLayout.Tests
             Assert.Contains("./Contents/1.2.0/net8.0-windows/DimLayout.dll", Xml);
             Assert.DoesNotContain("1.0.0/", Xml);
             Assert.Equal(new Version(1, 2, 0), Updater.InstalledVersion(Bundle));
-            Assert.Equal(UpdateStatus.AlreadyInstalled, U(Bundle).Run());   // 未重启前再次检查
+            Assert.Equal(UpdateStatus.AlreadyInstalled, U(Bundle).Run());   // 未重新啟動前再次檢查
         }
 
         [Theory] [InlineData("1.0.0")] [InlineData("0.9.0")]
@@ -66,7 +66,7 @@ namespace DimLayout.Tests
             Publish("2.0.0", null, "../../evil.dll", "net48/DimLayout.dll");
             Assert.Throws<InvalidDataException>(() => U(Bundle).Run());
             Assert.Equal(before, Xml);
-            Publish("2.0.0");       // 修好后可以重试
+            Publish("2.0.0");       // 修好後可以重試
             Assert.Equal(UpdateStatus.Installed, U(Bundle).Run());
         }
 

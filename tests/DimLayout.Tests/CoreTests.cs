@@ -16,13 +16,13 @@ namespace DimLayout.Tests
         private static V2 P(double x, double y) => new V2(x, y);
         private static List<Conflict> Detect(Scene s) => new OverlapEngine(s).DetectAll();
 
-        // ---------- 几何 ----------
+        // ---------- 幾何 ----------
         [Fact]
         public void RotatedBoxes_BoundingBoxesOverlapButBoxesDoNot()
         {
             V2 u = P(1, 1);
             var a = new Obb(P(0, 0), u, 10, 1);
-            var b = new Obb(P(3, -3), u, 10, 1); // 平行错开 4.24, 大于半高之和 2
+            var b = new Obb(P(3, -3), u, 10, 1); // 平行錯開 4.24, 大於半高之和 2
             Assert.True(a.Box.Intersects(b.Box));
             Assert.False(Geo.Overlap(a, b));
             Assert.True(Geo.Overlap(a, b.Move(P(-2, 2))));
@@ -33,8 +33,8 @@ namespace DimLayout.Tests
         {
             var r = new Obb(P(0, 0), P(1, 1), 5, 1);
             Assert.True(Geo.Overlap(r, new Seg(P(-10, 0), P(10, 0))));
-            Assert.True(Geo.Overlap(r, new Seg(P(0, 0), P(0.1, 0))));      // 完全在内
-            Assert.False(Geo.Overlap(r, new Seg(P(3, -3), P(6, 0))));      // 平行于长边且在外
+            Assert.True(Geo.Overlap(r, new Seg(P(0, 0), P(0.1, 0))));      // 完全在內
+            Assert.False(Geo.Overlap(r, new Seg(P(3, -3), P(6, 0))));      // 平行於長邊且在外
             Assert.False(Geo.Overlap(r, new Seg(P(3, 0), P(10, -7))));
         }
 
@@ -45,7 +45,7 @@ namespace DimLayout.Tests
             Assert.False(Geo.LinesOverlap(a, new Seg(P(10, 0), P(20, 0)), 0.1, 0.1));
             Assert.True(Geo.LinesOverlap(a, new Seg(P(8, 0), P(20, 0)), 0.1, 0.1));
             Assert.True(Geo.LinesOverlap(a, new Seg(P(5, -5), P(5, 5)), 0.1, 0.1));
-            Assert.False(Geo.LinesOverlap(a, new Seg(P(5, 0), P(5, 5)), 0.1, 0.1)); // T 形接触
+            Assert.False(Geo.LinesOverlap(a, new Seg(P(5, 0), P(5, 5)), 0.1, 0.1)); // T 形接觸
         }
 
         [Fact]
@@ -72,16 +72,16 @@ namespace DimLayout.Tests
             }
         }
 
-        // ---------- 侦测 ----------
+        // ---------- 偵測 ----------
         [Fact]
         public void Detect_FourKinds()
         {
             var s = new Scene();
-            T.Dim(s, P(0, 0), P(5, 0), 10);        // 文字比尺寸宽, 与邻居文字、尺寸界线重叠
+            T.Dim(s, P(0, 0), P(5, 0), 10);        // 文字比尺寸寬, 與鄰居文字、尺寸界線重疊
             T.Dim(s, P(5, 0), P(10, 0), 10);
-            T.Line(s, 0, 12, 10, 12);              // 图形穿过文字
+            T.Line(s, 0, 12, 10, 12);              // 圖形穿過文字
             T.Dim(s, P(100, 0), P(150, 0), 10);
-            T.Dim(s, P(120, 0), P(170, 0), 10);    // 标注线与上一条重合
+            T.Dim(s, P(120, 0), P(170, 0), 10);    // 標註線與上一條重合
             var kinds = Detect(s).Select(c => c.Kind).Distinct().OrderBy(k => k);
             Assert.Equal(new[] { ConflictKind.TextText, ConflictKind.TextLine, ConflictKind.TextGraphic, ConflictKind.LineLine }, kinds);
         }
@@ -105,7 +105,7 @@ namespace DimLayout.Tests
             Assert.NotEmpty(Detect(s));
         }
 
-        // ---------- 对齐 ----------
+        // ---------- 對齊 ----------
         [Theory]
         [InlineData(0)] [InlineData(37)] [InlineData(90)] [InlineData(143)]
         public void Align_MovesOnlyParallelDimsAlongNormal(double deg)
@@ -114,7 +114,7 @@ namespace DimLayout.Tests
             var s = new Scene();
             DimModel b = T.Dim(s, P(0, 0), P(50, 0).Rotate(a), 10);
             T.Dim(s, P(50, 0).Rotate(a), P(100, 0).Rotate(a), 17);
-            T.Dim(s, P(100, 0).Rotate(a), P(50, 0).Rotate(a), 3);                 // 点序相反, 位于另一侧
+            T.Dim(s, P(100, 0).Rotate(a), P(50, 0).Rotate(a), 3);                 // 點序相反, 位於另一側
             T.Dim(s, P(0, 0), P(50, 0).Rotate(a + 0.3), 10);                      // 不平行
             List<LineShift> sh = AlignPlanner.ToLine(s.Dims.Skip(1), b.Dir, b.LinePt, out int skipped);
             Assert.Equal(1, skipped);
@@ -137,8 +137,8 @@ namespace DimLayout.Tests
             var s = new Scene();
             void Ln(double x0, double y0, double x1, double y1) { V2 p = R(x0, y0), q = R(x1, y1); T.Line(s, p.X, p.Y, q.X, q.Y); }
             Ln(0, 0, 200, 0); Ln(0, -50, 200, -50);
-            Ln(80, 0, 80, 3); Ln(80, 3, 120, 3); Ln(120, 3, 120, 0);     // 图形上有 3mm 高的凸起
-            Ln(-100, 200, 300, 200);                                       // 远处图框
+            Ln(80, 0, 80, 3); Ln(80, 3, 120, 3); Ln(120, 3, 120, 0);     // 圖形上有 3mm 高的凸起
+            Ln(-100, 200, 300, 200);                                       // 遠處圖框
             DimModel total = T.Dim(s, R(0, 0), R(200, 0), 5 * scale, 10 * scale, 3.5 * scale, scale);
             DimModel c1 = T.Dim(s, R(0, 0), R(60, 0), 23 * scale, 10 * scale, 3.5 * scale, scale);
             DimModel c2 = T.Dim(s, R(60, 0), R(200, 0), 23 * scale, 10 * scale, 3.5 * scale, scale);
@@ -149,9 +149,9 @@ namespace DimLayout.Tests
             double V(DimModel d) => s.Dims[d.Index].LinePt.Rotate(-a).Y / scale;
             Assert.Equal(13, V(h1), 6);     // 凸起 3 + 首排 10
             Assert.Equal(21, V(c1), 6);
-            Assert.Equal(21, V(c2), 6);     // 连续标注保持在同一排
+            Assert.Equal(21, V(c2), 6);     // 連續標註保持在同一排
             Assert.Equal(29, V(total), 6);
-            Assert.Equal(-60, V(below), 6); // 另一侧独立成组
+            Assert.Equal(-60, V(below), 6); // 另一側獨立成組
         }
 
         [Fact]
@@ -177,7 +177,7 @@ namespace DimLayout.Tests
             Assert.Empty(AlignPlanner.SnapRows(s.Dims, new LayoutSettings()));
         }
 
-        // ---------- 避让 ----------
+        // ---------- 避讓 ----------
         [Theory]
         [InlineData(0)] [InlineData(33)] [InlineData(90)]
         public void Avoid_SlidesTextAlongLine(double deg)
@@ -192,7 +192,7 @@ namespace DimLayout.Tests
             Assert.Equal(1, r.Used[Strategy.SlideText]);
             V2 shift = s.Dims[0].Text.C - d.Text.C;
             Assert.Equal(0, shift.Dot(d.Dir.Perp), 6);
-            // 理论最小位移: 半宽 5 + 间隙 1 - 线到中心的距离 2 = 4
+            // 理論最小位移: 半寬 5 + 間隙 1 - 線到中心的距離 2 = 4
             Assert.InRange(shift.Dot(d.Dir), 4 - 1e-6, 4.1);
         }
 
@@ -224,7 +224,7 @@ namespace DimLayout.Tests
         public void Avoid_UsesLeaderAsLastResort()
         {
             var s = new Scene();
-            // 上下两侧以及外移方向都是密集线, 只有更远处有空白
+            // 上下兩側以及外移方向都是密集線, 只有更遠處有空白
             T.Dim(s, P(0, 0), P(100, 0), 10);
             for (double y = 5; y <= 24; y += 1) T.Line(s, -100, y, 200, y);
             var set = new LayoutSettings { MaxMove = 25 };
@@ -257,7 +257,7 @@ namespace DimLayout.Tests
             Assert.Same(d, s.Dims[0]);
         }
 
-        private sealed class Liar : FakeApplier // AutoCAD 实际没有按要求移动
+        private sealed class Liar : FakeApplier // AutoCAD 實際沒有按要求移動
         {
             public override DimModel Apply(DimModel o, Move m) { Applied++; return o; }
         }
@@ -301,7 +301,7 @@ namespace DimLayout.Tests
                 var set = new LayoutSettings();
                 AvoidResult r = T.Solve(s, set);
                 Assert.True(r.After <= r.Before);
-                Assert.All(r.Remaining, c => Assert.Contains(c, old)); // 不产生新的重叠
+                Assert.All(r.Remaining, c => Assert.Contains(c, old)); // 不產生新的重疊
                 for (int i = 0; i < before.Length; i++)
                 {
                     Assert.Equal(before[i].P1, s.Dims[i].P1);
@@ -311,17 +311,17 @@ namespace DimLayout.Tests
             }
         }
 
-        // ---------- 设置 ----------
+        // ---------- 設定 ----------
         [Fact]
         public void Settings_RoundTripAndFallback()
         {
             string f = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".xml");
             try
             {
-                new LayoutSettings { TextGap = 2.5, ObstacleLayers = "*,~轴线" }.Save(f);
+                new LayoutSettings { TextGap = 2.5, ObstacleLayers = "*,~軸線" }.Save(f);
                 LayoutSettings s = LayoutSettings.Load(f);
-                Assert.Equal((2.5, "*,~轴线"), (s.TextGap, s.ObstacleLayers));
-                File.WriteAllText(f, "坏文件");
+                Assert.Equal((2.5, "*,~軸線"), (s.TextGap, s.ObstacleLayers));
+                File.WriteAllText(f, "壞檔案");
                 Assert.Equal(1.0, LayoutSettings.Load(f).TextGap);
             }
             finally { File.Delete(f); }
@@ -329,12 +329,17 @@ namespace DimLayout.Tests
 
         [Theory]
         [InlineData("*", "任意", true)] [InlineData("*,~DEFPOINTS", "Defpoints", false)] [InlineData("零件*,孔?", "零件-1", true)]
-        [InlineData("零件*,孔?", "孔12", false)] [InlineData("~轴线", "零件", true)] [InlineData("A.B", "AxB", false)]
+        [InlineData("零件*,孔?", "孔12", false)] [InlineData("~軸線", "零件", true)] [InlineData("A.B", "AxB", false)]
         public void Settings_LayerMatch(string pat, string layer, bool ok) =>
             Assert.Equal(ok, new LayoutSettings { ObstacleLayers = pat }.LayerMatches(layer));
 
-        // ---------- 性能 ----------
-        /// <summary>多个零件, 每个上方有密集连续标注(部分文字放不下)、总尺寸和斜向标注。</summary>
+        [Theory]
+        [InlineData("auto", "zh-TW", "zh-Hant")] [InlineData("auto", "zh-Hant-HK", "zh-Hant")] [InlineData("auto", "zh-CN", "zh-Hans")]
+        [InlineData("auto", "en-US", "en")] [InlineData("zh-Hans", "en-US", "zh-Hans")] [InlineData("en", "zh-TW", "en")] [InlineData("??", "de-DE", "en")]
+        public void Language_Resolve(string setting, string culture, string want) => Assert.Equal(want, Lang.Resolve(setting, culture));
+
+        // ---------- 效能 ----------
+        /// <summary>多個零件, 每個上方有密集連續標註(部分文字放不下)、總尺寸和斜向標註。</summary>
         private static Scene Dense(int count, int seed, double k)
         {
             var rnd = new Random(seed);
@@ -375,7 +380,7 @@ namespace DimLayout.Tests
             long t1 = w.ElapsedMilliseconds; w.Restart();
             AvoidResult r = T.Solve(s);
             long t2 = w.ElapsedMilliseconds;
-            _out.WriteLine($"标注 {s.Dims.Count}, 障碍 {s.Obstacles.Count}; 侦测 {n} 处 {t1} ms; 避让 {r.Before}->{r.After}, {r.Iterations} 轮 {t2} ms; "
+            _out.WriteLine($"標註 {s.Dims.Count}, 障礙 {s.Obstacles.Count}; 偵測 {n} 處 {t1} ms; 避讓 {r.Before}->{r.After}, {r.Iterations} 輪 {t2} ms; "
                 + string.Join(", ", r.Used.Select(u => $"{u.Key}={u.Value}")));
             Assert.True(t1 + t2 < 20000);
         }

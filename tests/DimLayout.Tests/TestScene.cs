@@ -4,10 +4,10 @@ using DimLayout.Core;
 
 namespace DimLayout.Tests
 {
-    /// <summary>用假想的标注几何搭建测试场景。</summary>
+    /// <summary>用假想的標註幾何搭建測試場景。</summary>
     internal static class T
     {
-        /// <summary>线性标注: 文字居中位于标注线外侧, 与 AutoCAD 的 DIMTAD=1 类似。</summary>
+        /// <summary>線性標註: 文字居中位於標註線外側, 與 AutoCAD 的 DIMTAD=1 類似。</summary>
         public static DimModel Dim(Scene s, V2 p1, V2 p2, double offset, double w = 10, double h = 3.5,
                                    double scale = 1, bool movable = true, bool target = true, V2? dir = null)
         {
@@ -47,7 +47,7 @@ namespace DimLayout.Tests
         }
     }
 
-    /// <summary>假想的 AutoCAD: 实际结果等于预测结果。</summary>
+    /// <summary>假想的 AutoCAD: 實際結果等於預測結果。</summary>
     internal class FakeApplier : IMoveApplier
     {
         public int Applied, Accepted, Rejected;

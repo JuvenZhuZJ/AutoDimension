@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace DimLayout.Core
 {
-    /// <summary>二维点/向量(图形单位, WCS XY 平面)。</summary>
+    /// <summary>二維點/向量(圖形單位, WCS XY 平面)。</summary>
     public readonly struct V2
     {
         public readonly double X, Y;
@@ -15,7 +15,7 @@ namespace DimLayout.Core
         public double Dot(V2 b) => X * b.X + Y * b.Y;
         public double Cross(V2 b) => X * b.Y - Y * b.X;
         public double Length => Math.Sqrt(X * X + Y * Y);
-        /// <summary>逆时针旋转 90 度。</summary>
+        /// <summary>逆時針旋轉 90 度。</summary>
         public V2 Perp => new V2(-Y, X);
         public V2 Unit
         {
@@ -30,7 +30,7 @@ namespace DimLayout.Core
         public override string ToString() => $"({X:0.###}, {Y:0.###})";
     }
 
-    /// <summary>轴对齐包围盒, 仅用于空间索引粗筛。</summary>
+    /// <summary>軸對齊包圍盒, 僅用於空間索引粗篩。</summary>
     public readonly struct Box
     {
         public readonly double MinX, MinY, MaxX, MaxY;
@@ -43,7 +43,7 @@ namespace DimLayout.Core
             MinX <= b.MaxX && b.MinX <= MaxX && MinY <= b.MaxY && b.MinY <= MaxY;
         public Box Inflate(double d)
         {
-            // 负膨胀过大时退化为中心点, 避免 min/max 颠倒
+            // 負膨脹過大時退化為中心點, 避免 min/max 顛倒
             double dx = Math.Max(d, -(MaxX - MinX) / 2), dy = Math.Max(d, -(MaxY - MinY) / 2);
             return new Box(MinX - dx, MinY - dy, MaxX + dx, MaxY + dy);
         }
@@ -61,7 +61,7 @@ namespace DimLayout.Core
         }
     }
 
-    /// <summary>线段。</summary>
+    /// <summary>線段。</summary>
     public readonly struct Seg
     {
         public readonly V2 A, B;
@@ -71,11 +71,11 @@ namespace DimLayout.Core
         public V2 Mid => (A + B) * 0.5;
     }
 
-    /// <summary>带方向的矩形(旋转后的文字边框)。</summary>
+    /// <summary>帶方向的矩形(旋轉後的文字邊框)。</summary>
     public readonly struct Obb
     {
-        public readonly V2 C, U;            // 中心, 宽度方向单位向量
-        public readonly double HW, HH;      // 半宽, 半高
+        public readonly V2 C, U;            // 中心, 寬度方向單位向量
+        public readonly double HW, HH;      // 半寬, 半高
         public Obb(V2 c, V2 u, double hw, double hh) { C = c; U = u.Unit; HW = hw; HH = hh; }
         public V2 V => U.Perp;
         public V2[] Corners()
@@ -94,14 +94,14 @@ namespace DimLayout.Core
         }
         public Obb Inflate(double d) => new Obb(C, U, Math.Max(1e-9, HW + d), Math.Max(1e-9, HH + d));
         public Obb Move(V2 v) => new Obb(C + v, U, HW, HH);
-        /// <summary>在方向 d 上的投影半径。</summary>
+        /// <summary>在方向 d 上的投影半徑。</summary>
         public double Radius(V2 d) => Math.Abs(U.Dot(d)) * HW + Math.Abs(V.Dot(d)) * HH;
     }
 
-    /// <summary>精确相交判断。</summary>
+    /// <summary>精確相交判斷。</summary>
     public static class Geo
     {
-        /// <summary>分离轴定理: 两个旋转矩形是否有公共面积。</summary>
+        /// <summary>分離軸定理: 兩個旋轉矩形是否有公共面積。</summary>
         public static bool Overlap(in Obb a, in Obb b)
         {
             V2 d = b.C - a.C;
@@ -110,7 +110,7 @@ namespace DimLayout.Core
         private static bool Hit(V2 axis, V2 d, in Obb a, in Obb b) =>
             Math.Abs(d.Dot(axis)) < a.Radius(axis) + b.Radius(axis);
 
-        /// <summary>线段是否进入矩形内部(变换到矩形局部坐标后做 Liang-Barsky 裁剪)。</summary>
+        /// <summary>線段是否進入矩形內部(變換到矩形局部座標後做 Liang-Barsky 裁剪)。</summary>
         public static bool Overlap(in Obb r, in Seg s)
         {
             V2 p = s.A - r.C, q = s.B - r.C;
@@ -130,9 +130,9 @@ namespace DimLayout.Core
         }
 
         /// <summary>
-        /// 两条标注线是否重叠。
-        /// 平行时: 间距小于 near 且重合长度大于 eps; 不平行时: 在双方内部真正交叉。
-        /// 连续标注首尾相接(只共用端点)不算重叠。
+        /// 兩條標註線是否重疊。
+        /// 平行時: 間距小於 near 且重合長度大於 eps; 不平行時: 在雙方內部真正交叉。
+        /// 連續標註首尾相接(只共用端點)不算重疊。
         /// </summary>
         public static bool LinesOverlap(in Seg a, in Seg b, double eps, double near)
         {
@@ -152,7 +152,7 @@ namespace DimLayout.Core
             return t > eps && t < la - eps && k > eps && k < lb - eps;
         }
 
-        /// <summary>把圆弧离散成折线段。a0 到 a1 为弧度, 逆时针。</summary>
+        /// <summary>把圓弧離散成折線段。a0 到 a1 為弧度, 逆時針。</summary>
         public static IEnumerable<Seg> FlattenArc(V2 c, double r, double a0, double a1)
         {
             int n = ArcSteps(a1 - a0);
@@ -165,7 +165,7 @@ namespace DimLayout.Core
                 prev = p;
             }
         }
-        /// <summary>每 3 度一段, 弦高误差约为半径的万分之三点五。</summary>
+        /// <summary>每 3 度一段, 弦高誤差約為半徑的萬分之三點五。</summary>
         public static int ArcSteps(double sweep) =>
             Math.Max(4, (int)Math.Ceiling(Math.Abs(sweep) / (Math.PI / 60)));
     }

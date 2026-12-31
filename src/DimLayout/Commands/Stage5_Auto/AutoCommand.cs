@@ -7,7 +7,7 @@ using DimLayout.Core;
 
 namespace DimLayout.Commands
 {
-    /// <summary>DLAUTO 一键处理: 侦测、整理、对齐、避让、再次侦测, 全部在同一个事务中。</summary>
+    /// <summary>DLAUTO 一鍵處理: 偵測、整理、對齊、避讓、再次偵測, 全部在同一個交易中。</summary>
     public sealed class AutoCommand
     {
         [CommandMethod("DLAUTO", CommandHost.Flags)]
@@ -18,16 +18,16 @@ namespace DimLayout.Commands
                 s =>
                 {
                     List<Conflict> before = s.Scene.Engine.DetectAll(s.Tick);
-                    CheckCommand.Report(s, "处理前重叠", before);
+                    CheckCommand.Report(s, Lang.T("處理前重疊", "处理前重叠", "Overlaps before"), before);
 
                     var ed = new DimEditor(s.Db, s.Scene);
                     ArrangeCommand.Execute(s, ed);
                     int n = ed.ShiftLines(AlignPlanner.SnapRows(s.Scene.Movable, s.Set), s.Scene.Engine, s.Tick);
-                    s.Print($"对齐: 相近的排合并, 移动 {n} 个标注。");
+                    s.Print(Lang.T($"對齊: 相近的排合併, 移動 {n} 個標註。", $"对齐: 相近的排合并, 移动 {n} 个标注。", $"Align: nearby rows merged, {n} dimension(s) moved."));
                     r = AvoidCommand.Execute(s, ed);
 
-                    CheckCommand.Report(s, "处理后重叠", r.Remaining);
-                    s.Print($"DLAUTO 完成: 重叠 {before.Count} 处 -> {r.After} 处。");
+                    CheckCommand.Report(s, Lang.T("處理後重疊", "处理后重叠", "Overlaps after"), r.Remaining);
+                    s.Print(Lang.T($"DLAUTO 完成: 重疊 {before.Count} 處 -> {r.After} 處。", $"DLAUTO 完成: 重叠 {before.Count} 处 -> {r.After} 处。", $"DLAUTO finished: overlaps {before.Count} -> {r.After}."));
                     s.PrintFailures(ed);
                 },
                 s => AvoidCommand.MarkRemaining(s, r.Remaining));

@@ -8,45 +8,51 @@ using LayoutSettings = DimLayout.Core.LayoutSettings;
 
 namespace DimLayout.Commands
 {
-    /// <summary>设置对话框。</summary>
+    /// <summary>設定對話方塊。</summary>
     internal sealed class SettingsForm : Form
     {
         private readonly NumericUpDown _gap, _first, _row, _max, _iter, _scale;
         private readonly TextBox _layers = new TextBox { Dock = DockStyle.Fill };
         private readonly CheckedListBox _list = new CheckedListBox { Dock = DockStyle.Fill, CheckOnClick = true, IntegralHeight = false };
-        private readonly CheckBox _auto = new CheckBox { Text = "启动时自动检查并安装更新(每天一次), 更新源:", AutoSize = true };
+        private readonly CheckBox _auto = new CheckBox { Text = Lang.T("啟動時自動檢查並安裝更新(每天一次), 更新來源:", "启动时自动检查并安装更新(每天一次), 更新來源:", "Check for and install updates at startup (once a day), source:"), AutoSize = true };
         private readonly TextBox _source = new TextBox { Dock = DockStyle.Fill };
+        private readonly ComboBox _lang = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
+        private static readonly string[] Codes = { Lang.Auto, Lang.Hant, Lang.Hans, Lang.En };
         private bool _syncing;
         public LayoutSettings Result { get; private set; }
 
         public SettingsForm(LayoutSettings s, IList<string> layers)
         {
-            Text = "标注自动排版设置";
+            Text = Lang.T("標註自動排版設定", "标注自动排版设置", "Dimension Layout Settings");
             AutoScaleMode = AutoScaleMode.Font;
             StartPosition = FormStartPosition.CenterParent;
             MinimizeBox = MaximizeBox = false;
-            ClientSize = new Size(430, 620); MinimumSize = new Size(380, 520);
+            ClientSize = new Size(480, 660); MinimumSize = new Size(440, 560);
 
             var t = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(10) };
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 65));
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35));
             Controls.Add(t);
 
-            _gap = Num(t, "文字间隙(图纸 mm)", s.TextGap, 0, 100, 2);
-            _first = Num(t, "首排到图形距离(图纸 mm)", s.FirstRow, 0.1, 1000, 2);
-            _row = Num(t, "排间距(图纸 mm)", s.RowSpacing, 0.1, 1000, 2);
-            _max = Num(t, "最大移动距离(图纸 mm)", s.MaxMove, 0.1, 1000, 2);
-            _iter = Num(t, "最多迭代次数", s.MaxIterations, 1, 100, 0);
-            _scale = Num(t, "强制标注比例(0 = 自动取 DIMSCALE)", s.ScaleOverride, 0, 1000000, 3);
+            _gap = Num(t, Lang.T("文字間隙(圖面 mm)", "文字间隙(图纸 mm)", "Text clearance (paper mm)"), s.TextGap, 0, 100, 2);
+            _first = Num(t, Lang.T("首排到圖形距離(圖面 mm)", "首排到图形距离(图纸 mm)", "First row to geometry (paper mm)"), s.FirstRow, 0.1, 1000, 2);
+            _row = Num(t, Lang.T("排間距(圖面 mm)", "排间距(图纸 mm)", "Row spacing (paper mm)"), s.RowSpacing, 0.1, 1000, 2);
+            _max = Num(t, Lang.T("最大移動距離(圖面 mm)", "最大移动距离(图纸 mm)", "Maximum move distance (paper mm)"), s.MaxMove, 0.1, 1000, 2);
+            _iter = Num(t, Lang.T("最多迭代次數", "最多迭代次数", "Maximum iterations"), s.MaxIterations, 1, 100, 0);
+            _scale = Num(t, Lang.T("強制標註比例(0 = 自動取 DIMSCALE)", "强制标注比例(0 = 自动取 DIMSCALE)", "Force dimension scale (0 = use DIMSCALE)"), s.ScaleOverride, 0, 1000000, 3);
 
-            Wide(t, new Label { AutoSize = true, Text = "参与避让的图层(逗号分隔, 支持 * ?, ~ 表示排除):" }, SizeType.AutoSize, 0);
+            _lang.Items.AddRange(new object[] { "Auto / 自動 / 自动", "繁體中文", "简体中文", "English" });
+            PutLang(s);
+            Row(t, Lang.T("介面語言", "界面语言", "Language"), _lang);
+
+            Wide(t, new Label { AutoSize = true, Text = Lang.T("參與避讓的圖層(逗號分隔, 支援 * ?, ~ 表示排除):", "参与避让的图层(逗号分隔, 支持 * ?, ~ 表示排除):", "Obstacle layers (comma separated, * ? wildcards, ~ excludes):") }, SizeType.AutoSize, 0);
             Wide(t, _layers, SizeType.AutoSize, 0);
             Wide(t, _list, SizeType.Percent, 100);
             foreach (string n in layers) _list.Items.Add(n);
             _layers.Text = s.ObstacleLayers;
             SyncList();
             _layers.TextChanged += (o, e) => SyncList();
-            // ItemCheck 在状态改变之前触发, 因此延后读取
+            // ItemCheck 在狀態改變之前觸發, 因此延後讀取
             _list.ItemCheck += (o, e) => { if (!_syncing && IsHandleCreated) BeginInvoke((Action)SyncText); };
 
             Wide(t, _auto, SizeType.AutoSize, 0);
@@ -54,9 +60,9 @@ namespace DimLayout.Commands
             _auto.Checked = s.AutoUpdate; _source.Text = s.UpdateSource;
 
             var bar = new FlowLayoutPanel { FlowDirection = FlowDirection.RightToLeft, Dock = DockStyle.Fill, AutoSize = true };
-            var ok = new Button { Text = "确定", AutoSize = true };
-            var cancel = new Button { Text = "取消", AutoSize = true, DialogResult = DialogResult.Cancel };
-            var reset = new Button { Text = "恢复默认", AutoSize = true };
+            var ok = new Button { Text = Lang.T("確定", "确定", "OK"), AutoSize = true };
+            var cancel = new Button { Text = Lang.T("取消", "取消", "Cancel"), AutoSize = true, DialogResult = DialogResult.Cancel };
+            var reset = new Button { Text = Lang.T("恢復預設", "恢复默认", "Defaults"), AutoSize = true };
             ok.Click += (o, e) => Accept();
             reset.Click += (o, e) => Fill(new LayoutSettings());
             bar.Controls.AddRange(new Control[] { cancel, ok, reset });
@@ -68,12 +74,17 @@ namespace DimLayout.Commands
         {
             var n = new NumericUpDown { Minimum = (decimal)min, Maximum = (decimal)max, DecimalPlaces = digits, Dock = DockStyle.Fill };
             Put(n, v);
+            Row(t, label, n);
+            return n;
+        }
+        private static void Row(TableLayoutPanel t, string label, Control c)
+        {
             t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             int r = t.RowCount++;
             t.Controls.Add(new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left }, 0, r);
-            t.Controls.Add(n, 1, r);
-            return n;
+            t.Controls.Add(c, 1, r);
         }
+        private void PutLang(LayoutSettings s) => _lang.SelectedIndex = Math.Max(0, Array.IndexOf(Codes, s.Language));
         private static void Put(NumericUpDown n, double v) =>
             n.Value = Math.Max(n.Minimum, Math.Min(n.Maximum, (decimal)v));
 
@@ -89,7 +100,7 @@ namespace DimLayout.Commands
         {
             Put(_gap, s.TextGap); Put(_first, s.FirstRow); Put(_row, s.RowSpacing);
             Put(_max, s.MaxMove); Put(_iter, s.MaxIterations); Put(_scale, s.ScaleOverride);
-            _layers.Text = s.ObstacleLayers;
+            _layers.Text = s.ObstacleLayers; PutLang(s);
             _auto.Checked = s.AutoUpdate; _source.Text = s.UpdateSource;
         }
 
@@ -100,7 +111,7 @@ namespace DimLayout.Commands
             for (int i = 0; i < _list.Items.Count; i++) _list.SetItemChecked(i, tmp.LayerMatches((string)_list.Items[i]));
             _syncing = false;
         }
-        /// <summary>勾选结果写成"全部, 排除未勾选", 其他图纸中的新图层默认仍参与避让。</summary>
+        /// <summary>勾選結果寫成"全部, 排除未勾選", 其他圖面中的新圖層預設仍參與避讓。</summary>
         private void SyncText()
         {
             var off = Enumerable.Range(0, _list.Items.Count).Where(i => !_list.GetItemChecked(i)).Select(i => "~" + _list.Items[i]);
@@ -114,7 +125,7 @@ namespace DimLayout.Commands
                 TextGap = (double)_gap.Value, FirstRow = (double)_first.Value, RowSpacing = (double)_row.Value,
                 MaxMove = (double)_max.Value, MaxIterations = (int)_iter.Value, ScaleOverride = (double)_scale.Value,
                 ObstacleLayers = _layers.Text.Trim(),
-                AutoUpdate = _auto.Checked, UpdateSource = _source.Text.Trim()
+                Language = Codes[_lang.SelectedIndex], AutoUpdate = _auto.Checked, UpdateSource = _source.Text.Trim()
             };
             string err = s.Validate();
             if (err != null) { MessageBox.Show(this, err, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }

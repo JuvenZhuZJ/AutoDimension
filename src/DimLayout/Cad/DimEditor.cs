@@ -7,19 +7,19 @@ using DimLayout.Core;
 namespace DimLayout.Cad
 {
     /// <summary>
-    /// 唯一会修改标注的类。每次修改都在嵌套事务中进行:
-    /// 改动 -> 重新生成图块 -> 核对不变量 -> 读取实际几何, 任何一步失败都只回滚这一个标注。
-    /// 只写 DimLinePoint / ArcPoint / LeaderEndPoint / TextPosition / Dimtmove, 不碰测量点、文字内容和样式。
+    /// 唯一會修改標註的類。每次修改都在巢狀交易中進行:
+    /// 改動 -> 重新生成圖塊 -> 核對不變量 -> 讀取實際幾何, 任何一步失敗都只復原這一個標註。
+    /// 只寫 DimLinePoint / ArcPoint / LeaderEndPoint / TextPosition / Dimtmove, 不碰測量點、文字內容和樣式。
     /// </summary>
     internal sealed class DimEditor : IMoveApplier
     {
-        /// <summary>修改前的位置参数。避让每次都从这里出发, 而不是在上次结果上累加。</summary>
+        /// <summary>修改前的位置參數。避讓每次都從這裡出發, 而不是在上次結果上累加。</summary>
         private sealed class Original
         {
             public Point3d Text, Place; public bool DefaultText; public int Tmove;
         }
 
-        /// <summary>绝不允许改变的内容。</summary>
+        /// <summary>絕不允許改變的內容。</summary>
         private sealed class Invariant
         {
             private readonly double _measure; private readonly string _text; private readonly ObjectId _style;
@@ -57,12 +57,12 @@ namespace DimLayout.Cad
         private readonly CadScene _scene;
         private readonly Dictionary<int, Original> _orig = new Dictionary<int, Original>();
         private Transaction _nested;
-        /// <summary>抛出异常或核对不通过的次数, 以及最近一次原因。</summary>
+        /// <summary>拋出例外或核對不通過的次數, 以及最近一次原因。</summary>
         public int Failures; public string LastError;
 
         public DimEditor(Database db, CadScene scene) { _db = db; _scene = scene; }
 
-        // ---------------- 避让 ----------------
+        // ---------------- 避讓 ----------------
         public DimModel Apply(DimModel o, Move m)
         {
             return Edit(o.Index, d =>
@@ -80,7 +80,7 @@ namespace DimLayout.Cad
                     SetPlace(d, Add(org.Place, (GeometryReader.To2(org.Place) - o.Center).Unit * m.Offset));
 
                 int tmove = m.Mode == TextMode.Free ? 2 : m.Mode == TextMode.Leader ? 1 : org.Tmove;
-                if (d.Dimtmove != tmove) d.Dimtmove = tmove;    // 仅为该标注的替代值, 不改标注样式
+                if (d.Dimtmove != tmove) d.Dimtmove = tmove;    // 僅為該標註的替代值, 不改標註樣式
 
                 if (!m.MovesText && org.DefaultText) d.UsingDefaultTextPosition = true;
                 else { d.UsingDefaultTextPosition = false; d.TextPosition = Add(org.Text, shift); }
@@ -91,8 +91,8 @@ namespace DimLayout.Cad
         public void Reject() { _nested.Abort(); End(); }
         private void End() { _nested.Dispose(); _nested = null; }
 
-        // ---------------- 对齐/整理 ----------------
-        /// <summary>平移标注线。返回成功数量, 并把实际几何写回场景。</summary>
+        // ---------------- 對齊/整理 ----------------
+        /// <summary>平移標註線。返回成功數量, 並把實際幾何寫回場景。</summary>
         public int ShiftLines(IEnumerable<LineShift> shifts, OverlapEngine engine, Action tick)
         {
             int n = 0;
@@ -103,7 +103,7 @@ namespace DimLayout.Cad
                 {
                     Point3d text = d.TextPosition; bool def = d.UsingDefaultTextPosition;
                     SetPlace(d, Add(GetPlace(d), s.Delta));
-                    if (!def)   // 手动放置过的文字跟随标注线一起平移
+                    if (!def)   // 手動放置過的文字跟隨標註線一起平移
                     {
                         d.UsingDefaultTextPosition = false;
                         d.TextPosition = Add(text, s.Delta);
@@ -127,9 +127,9 @@ namespace DimLayout.Cad
                 var inv = new Invariant(d);
                 change(d);
                 d.RecomputeDimensionBlock(true);
-                if (!inv.Holds(d)) throw new InvalidOperationException("测量值或测量点发生变化, 已还原");
+                if (!inv.Holds(d)) throw new InvalidOperationException(Lang.T("測量值或測量點發生變化, 已還原", "测量值或测量点发生变化, 已还原", "The measurement or a definition point changed; reverted"));
                 DimModel real = _scene.Reader.Read(_nested, d, index);
-                if (real == null) throw new InvalidOperationException("无法读取更新后的标注图块");
+                if (real == null) throw new InvalidOperationException(Lang.T("無法讀取更新後的標註圖塊", "无法读取更新后的标注图块", "Cannot read the regenerated dimension block"));
                 real.Target = _scene.Scene.Dims[index].Target;
                 real.Movable = _scene.Scene.Dims[index].Movable;
                 return real;

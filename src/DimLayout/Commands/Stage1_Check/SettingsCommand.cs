@@ -10,7 +10,7 @@ using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
 
 namespace DimLayout.Commands
 {
-    /// <summary>DLSET 设置。保存在 %AppData%\DimLayout\settings.xml, 对所有图纸生效。</summary>
+    /// <summary>DLSET 設定。儲存在 %AppData%\DimLayout\settings.xml, 對所有圖面生效。</summary>
     public sealed class SettingsCommand
     {
         [CommandMethod("DLSET", CommandFlags.Modal)]
@@ -20,6 +20,8 @@ namespace DimLayout.Commands
             if (doc == null) return;
             try
             {
+                LayoutSettings old = LayoutSettings.Load();
+                Lang.Use(old.Language);
                 var layers = new List<string>();
                 using (Transaction tr = doc.Database.TransactionManager.StartOpenCloseTransaction())
                 {
@@ -28,14 +30,15 @@ namespace DimLayout.Commands
                     tr.Commit();
                 }
                 layers.Sort(StringComparer.CurrentCultureIgnoreCase);
-                using (var f = new SettingsForm(LayoutSettings.Load(), layers))
+                using (var f = new SettingsForm(old, layers))
                 {
                     if (AcApp.ShowModalDialog(f) != System.Windows.Forms.DialogResult.OK) return;
                     f.Result.Save();
-                    doc.Editor.WriteMessage("\n设置已保存: " + LayoutSettings.DefaultPath);
+                    Lang.Use(f.Result.Language);
+                    doc.Editor.WriteMessage(Lang.T("\n設定已儲存: ", "\n设置已保存: ", "\nSettings saved: ") + LayoutSettings.DefaultPath);
                 }
             }
-            catch (System.Exception ex) { doc.Editor.WriteMessage("\nDLSET 出错, 设置未保存: " + ex.Message); }
+            catch (System.Exception ex) { doc.Editor.WriteMessage(Lang.T("\nDLSET 出錯, 設定未儲存: ", "\nDLSET 出错, 设置未保存: ", "\nDLSET failed, settings not saved: ") + ex.Message); }
         }
     }
 }

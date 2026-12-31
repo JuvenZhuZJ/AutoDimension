@@ -7,17 +7,17 @@ namespace DimLayout.Core
     public sealed class ArrangeResult
     {
         public List<LineShift> Shifts = new List<LineShift>();
-        public int Clusters;        // 整理的标注组数
-        public int Widened;         // 因文字较高而加大排距的组数
+        public int Clusters;        // 整理的標註組數
+        public int Widened;         // 因文字較高而加大排距的組數
     }
 
     /// <summary>
-    /// 标注整理:
-    /// 1. 按方向(误差 0.1 度内)和所在侧分组;
-    /// 2. 沿线方向、法向范围都相接的标注归为一簇, 从而把不同视图分开;
-    /// 3. 当前共线且首尾相接的连续标注视为一个整体(链);
-    /// 4. 按链内最大单个尺寸、再按总跨度从小到大放置, 与内侧各排跨度重叠时放到更外一排;
-    /// 5. 首排从图形外边界起算, 各排等距。
+    /// 標註整理:
+    /// 1. 按方向(誤差 0.1 度內)和所在側分組;
+    /// 2. 沿線方向、法向範圍都相接的標註歸為一簇, 從而把不同視圖分開;
+    /// 3. 目前共線且首尾相接的連續標註視為一個整體(鏈);
+    /// 4. 按鏈內最大單個尺寸、再按總跨度從小到大放置, 與內側各排跨度重疊時放到更外一排;
+    /// 5. 首排從圖形外邊界起算, 各排等距。
     /// </summary>
     public static class ArrangePlanner
     {
@@ -75,7 +75,7 @@ namespace DimLayout.Core
                 lo[i] = Math.Min(g[i].P1.Dot(n), g[i].P2.Dot(n));
                 hi[i] = Math.Max(g[i].LinePt.Dot(n), Math.Max(g[i].P1.Dot(n), g[i].P2.Dot(n)));
             }
-            // 按起点排序后扫描, 只比较沿线方向相接的标注
+            // 按起點排序後掃描, 只比較沿線方向相接的標註
             int[] order = Enumerable.Range(0, count).OrderBy(i => span[i].lo).ToArray();
             for (int a = 0; a < count; a++)
             {
@@ -95,7 +95,7 @@ namespace DimLayout.Core
             double scale = c.Max(d => d.Scale), h = c.Max(d => d.TextHeight), eps = 0.25 * h;
             List<Chain> chains = BuildChains(c, u, n, eps);
 
-            // 小尺寸在内, 总尺寸在外。跨度相同时, 单个尺寸更大的(总尺寸)排后面
+            // 小尺寸在內, 總尺寸在外。跨度相同時, 單個尺寸更大的(總尺寸)排後面
             var placed = new List<Chain>();
             foreach (Chain ch in chains.OrderBy(x => Math.Round(x.MaxSingle / eps)).ThenBy(x => x.Hi - x.Lo).ThenBy(x => x.Lo))
             {
@@ -107,7 +107,7 @@ namespace DimLayout.Core
 
             double edge = FindEdge(c, u, n, engine, s.FirstRow * scale, eps);
             double spacing = s.RowSpacing * scale;
-            // 公差等多行文字比排距还高时, 加大本组排距, 但各排仍然相等
+            // 公差等多行文字比排距還高時, 加大本組排距, 但各排仍然相等
             double need = c.Where(d => d.HasText).Select(d => 2 * d.Text.Radius(n)).DefaultIfEmpty(0).Max() + s.TextGap * scale;
             bool rowsStacked = placed.Any(x => x.Row > 0);
             if (rowsStacked && c.All(d => !d.HasText || Math.Abs(d.Text.U.Dot(n)) < 0.02) && need > spacing)
@@ -123,7 +123,7 @@ namespace DimLayout.Core
                 }
         }
 
-        /// <summary>共线且首尾相接的标注连成链。</summary>
+        /// <summary>共線且首尾相接的標註連成鏈。</summary>
         private static List<Chain> BuildChains(List<DimModel> c, V2 u, V2 n, double eps)
         {
             var chains = new List<Chain>();
@@ -151,8 +151,8 @@ namespace DimLayout.Core
         }
 
         /// <summary>
-        /// 求本组跨度内图形的外边界: 从最外侧测量点出发, 向外吸收间隔不超过首排距离的图形。
-        /// 伸到当前最外侧标注线以外的图形(轴线、图框等)不算, 避免标注被推到图框外。
+        /// 求本組跨度內圖形的外邊界: 從最外側測量點出發, 向外吸收間隔不超過首排距離的圖形。
+        /// 伸到目前最外側標註線以外的圖形(軸線、圖框等)不算, 避免標註被推到圖框外。
         /// </summary>
         private static double FindEdge(List<DimModel> c, V2 u, V2 n, OverlapEngine engine, double reach, double eps)
         {

@@ -11,7 +11,7 @@ using Polyline = Autodesk.AutoCAD.DatabaseServices.Polyline;
 
 namespace DimLayout.Cad
 {
-    /// <summary>临时图形高亮和缩放。图形不进数据库, 不影响保存和撤销。</summary>
+    /// <summary>臨時圖形高亮和縮放。圖形不進資料庫, 不影響儲存和復原。</summary>
     internal static class Highlighter
     {
         private static readonly List<Polyline> Items = new List<Polyline>();
@@ -24,7 +24,7 @@ namespace DimLayout.Cad
                 V2[] c = b.Inflate(w * 2).Corners();
                 var pl = new Polyline { Closed = true, Color = Color.FromColorIndex(ColorMethod.ByAci, color) };
                 for (int i = 0; i < 4; i++) pl.AddVertexAt(i, new Point2d(c[i].X, c[i].Y), 0, w, w);
-                TransientManager.CurrentTransientManager.AddTransient(pl, TransientDrawingMode.DirectTopmost, 128, new IntegerCollection());   // 空集合表示所有视口
+                TransientManager.CurrentTransientManager.AddTransient(pl, TransientDrawingMode.DirectTopmost, 128, new IntegerCollection());   // 空集合表示所有視口
                 Items.Add(pl);
             }
         }
@@ -42,13 +42,13 @@ namespace DimLayout.Cad
                 {
                     TransientManager.CurrentTransientManager.EraseTransient(pl, new IntegerCollection());
                 }
-                catch (Autodesk.AutoCAD.Runtime.Exception) { /* 视图已关闭 */ }
+                catch (Autodesk.AutoCAD.Runtime.Exception) { /* 視圖已關閉 */ }
                 pl.Dispose();
             }
             Items.Clear();
         }
 
-        /// <summary>缩放到指定范围(WCS)。考虑了视图方向和扭转角。</summary>
+        /// <summary>縮放到指定範圍(WCS)。考慮了視圖方向和扭轉角。</summary>
         public static void ZoomTo(Editor ed, Box b, double margin)
         {
             b = b.Inflate(margin);

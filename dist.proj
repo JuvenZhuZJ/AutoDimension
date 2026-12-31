@@ -1,8 +1,8 @@
 <Project DefaultTargets="Dist">
   <!-- 打包: dotnet build dist.proj
-       dist/DimLayout.bundle          首次安装用, 复制到 %AppData%\Autodesk\ApplicationPlugins
-       dist/DimLayout-bundle.zip      同上, 压缩版
-       dist/update.xml + DimLayout-版本.zip   自动更新用, 放到更新源 -->
+       dist/DimLayout.bundle          首次安裝用, 複製到 %AppData%\Autodesk\ApplicationPlugins
+       dist/DimLayout-bundle.zip      同上, 壓縮版
+       dist/update.xml + DimLayout-版本.zip   自動更新用, 放到更新來源 -->
   <Import Project="Directory.Build.props" />
   <PropertyGroup>
     <Out>$(MSBuildThisFileDirectory)dist/</Out>

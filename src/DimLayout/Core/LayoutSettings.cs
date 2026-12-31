@@ -5,36 +5,37 @@ using System.Xml.Serialization;
 
 namespace DimLayout.Core
 {
-    /// <summary>用户设置。距离均为图纸毫米, 使用时乘以各标注自己的比例。</summary>
+    /// <summary>使用者設定。距離均為圖面毫米, 使用時乘以各標註自己的比例。</summary>
     public sealed class LayoutSettings
     {
-        public double TextGap = 1.0;        // 文字与其他对象的最小间隙
-        public double FirstRow = 10.0;      // 第一排到图形的距离
-        public double RowSpacing = 8.0;     // 各排间距
-        public double MaxMove = 30.0;       // 最大移动距离
-        public int MaxIterations = 10;      // 避让最多迭代轮数
-        public double ScaleOverride = 0;    // 0=自动取标注比例; >0=强制使用该比例
-        public string ObstacleLayers = "*"; // 参与避让的图层, 逗号分隔, 支持 * ?, ~ 前缀表示排除
-        public bool AutoUpdate = true;      // 启动时在后台检查更新, 每天最多一次
-        /// <summary>更新清单 update.xml 的位置: https 地址, 或本地/共享文件夹路径。</summary>
+        public double TextGap = 1.0;        // 文字與其他物件的最小間隙
+        public double FirstRow = 10.0;      // 第一排到圖形的距離
+        public double RowSpacing = 8.0;     // 各排間距
+        public double MaxMove = 30.0;       // 最大移動距離
+        public int MaxIterations = 10;      // 避讓最多迭代輪數
+        public double ScaleOverride = 0;    // 0=自動取標註比例; >0=強制使用該比例
+        public string ObstacleLayers = "*"; // 參與避讓的圖層, 逗號分隔, 支援 * ?, ~ 字首表示排除
+        public string Language = Lang.Auto; // 介面語言: auto / zh-Hant / zh-Hans / en
+        public bool AutoUpdate = true;      // 啟動時在背景檢查更新, 每天最多一次
+        /// <summary>更新清單 update.xml 的位置: https 地址, 或本機/共享資料夾路徑。</summary>
         public string UpdateSource = DefaultUpdateSource;
         public const string DefaultUpdateSource =
             "https://github.com/JuvenZhuZJ/AutoDimension/releases/latest/download/update.xml";
 
-        /// <summary>返回错误信息; 合法时返回 null。</summary>
+        /// <summary>返回錯誤訊息; 合法時返回 null。</summary>
         public string Validate()
         {
-            if (!(TextGap >= 0 && TextGap <= 100)) return "文字间隙应在 0 到 100 之间";
-            if (!(FirstRow > 0 && FirstRow <= 1000)) return "首排距离应在 0 到 1000 之间";
-            if (!(RowSpacing > 0 && RowSpacing <= 1000)) return "排间距应在 0 到 1000 之间";
-            if (!(MaxMove > 0 && MaxMove <= 1000)) return "最大移动距离应在 0 到 1000 之间";
-            if (MaxIterations < 1 || MaxIterations > 100) return "迭代次数应在 1 到 100 之间";
-            if (!(ScaleOverride >= 0 && ScaleOverride <= 1e6)) return "强制比例应为 0(自动)或正数";
-            if (string.IsNullOrWhiteSpace(ObstacleLayers)) return "图层不能为空, 全部图层请填 *";
+            if (!(TextGap >= 0 && TextGap <= 100)) return Lang.T("文字間隙應在 0 到 100 之間", "文字间隙应在 0 到 100 之间", "Text clearance must be between 0 and 100");
+            if (!(FirstRow > 0 && FirstRow <= 1000)) return Lang.T("首排距離應在 0 到 1000 之間", "首排距离应在 0 到 1000 之间", "First row distance must be between 0 and 1000");
+            if (!(RowSpacing > 0 && RowSpacing <= 1000)) return Lang.T("排間距應在 0 到 1000 之間", "排间距应在 0 到 1000 之间", "Row spacing must be between 0 and 1000");
+            if (!(MaxMove > 0 && MaxMove <= 1000)) return Lang.T("最大移動距離應在 0 到 1000 之間", "最大移动距离应在 0 到 1000 之间", "Maximum move distance must be between 0 and 1000");
+            if (MaxIterations < 1 || MaxIterations > 100) return Lang.T("迭代次數應在 1 到 100 之間", "迭代次数应在 1 到 100 之间", "Iterations must be between 1 and 100");
+            if (!(ScaleOverride >= 0 && ScaleOverride <= 1e6)) return Lang.T("強制比例應為 0(自動)或正數", "强制比例应为 0(自动)或正数", "Forced scale must be 0 (automatic) or positive");
+            if (string.IsNullOrWhiteSpace(ObstacleLayers)) return Lang.T("圖層不能為空, 全部圖層請填 *", "图层不能为空, 全部图层请填 *", "Layers cannot be empty; use * for all layers");
             return null;
         }
 
-        /// <summary>图层是否参与避让。</summary>
+        /// <summary>圖層是否參與避讓。</summary>
         public bool LayerMatches(string layer)
         {
             bool included = false, hasInclude = false;
@@ -49,13 +50,13 @@ namespace DimLayout.Core
                 if (exclude) return false;
                 included = true;
             }
-            return included || !hasInclude; // 只写排除项时, 其余图层都参与
+            return included || !hasInclude; // 只寫排除項時, 其餘圖層都參與
         }
 
         public static string DefaultPath => Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DimLayout", "settings.xml");
 
-        /// <summary>读取失败或内容非法时返回默认设置, 不抛异常。</summary>
+        /// <summary>讀取失敗或內容非法時返回預設設定, 不拋例外。</summary>
         public static LayoutSettings Load(string path = null)
         {
             try

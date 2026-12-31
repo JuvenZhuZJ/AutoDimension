@@ -8,7 +8,7 @@ using DimLayout.Core;
 
 namespace DimLayout.Commands
 {
-    /// <summary>DLAVOID 自动避让。</summary>
+    /// <summary>DLAVOID 自動避讓。</summary>
     public sealed class AvoidCommand
     {
         [CommandMethod("DLAVOID", CommandHost.Flags)]
@@ -20,7 +20,7 @@ namespace DimLayout.Commands
                 {
                     var ed = new DimEditor(s.Db, s.Scene);
                     r = Execute(s, ed);
-                    s.Print($"重叠: 处理前 {r.Before} 处, 处理后 {r.After} 处。");
+                    s.Print(Lang.T($"重疊: 處理前 {r.Before} 處, 處理後 {r.After} 處。", $"重叠: 处理前 {r.Before} 处, 处理后 {r.After} 处。", $"Overlaps: {r.Before} before, {r.After} after."));
                     s.PrintFailures(ed);
                 },
                 s => MarkRemaining(s, r.Remaining));
@@ -30,19 +30,19 @@ namespace DimLayout.Commands
         {
             AvoidResult r = new AvoidSolver(s.Scene.Engine, s.Set, ed, s.Tick).Run();
             int N(Strategy k) => r.Used.TryGetValue(k, out int v) ? v : 0;
-            s.Print($"避让: 移动 {r.Moved.Count} 个标注, 迭代 {r.Iterations} 轮 (沿线移动 {N(Strategy.SlideText)}, 换侧 {N(Strategy.FlipSide)}, "
-                + $"标注线外移 {N(Strategy.OffsetLine)}, 加引线 {N(Strategy.Leader)}; 试放后放弃 {r.Rejected} 次)");
+            s.Print(Lang.T($"避讓: 移動 {r.Moved.Count} 個標註, 迭代 {r.Iterations} 輪 (沿線移動 {N(Strategy.SlideText)}, 換側 {N(Strategy.FlipSide)}, ", $"避让: 移动 {r.Moved.Count} 个标注, 迭代 {r.Iterations} 轮 (沿线移动 {N(Strategy.SlideText)}, 换侧 {N(Strategy.FlipSide)}, ", $"Avoid: {r.Moved.Count} dimension(s) moved in {r.Iterations} iteration(s) (slid along line {N(Strategy.SlideText)}, flipped side {N(Strategy.FlipSide)}, ")
+                + Lang.T($"標註線外移 {N(Strategy.OffsetLine)}, 加引線 {N(Strategy.Leader)}; 試放後放棄 {r.Rejected} 次)", $"标注线外移 {N(Strategy.OffsetLine)}, 加引线 {N(Strategy.Leader)}; 试放后放弃 {r.Rejected} 次)", $"line moved out {N(Strategy.OffsetLine)}, leader added {N(Strategy.Leader)}; {r.Rejected} trial(s) rejected)"));
             return r;
         }
 
-        /// <summary>未解决的用黄色临时框标记, 保留到下一个 DL 命令、DLCLEAR 或切换图纸。</summary>
+        /// <summary>未解決的用黃色臨時框標記, 保留到下一個 DL 命令、DLCLEAR 或切換圖面。</summary>
         internal static void MarkRemaining(Session s, List<Conflict> rest)
         {
             if (rest.Count == 0) return;
             Highlighter.ShowConflicts(s.Scene, rest, 2);
             s.Ed.UpdateScreen();
-            foreach (Conflict c in rest.Take(20)) s.Print("  未解决: " + s.Scene.Describe(c));
-            s.Print($"未解决的 {rest.Count} 处已用黄色框临时标记(不写入图纸), 输入 DLCLEAR 清除, 用 DLCHECK 逐个查看。");
+            foreach (Conflict c in rest.Take(20)) s.Print(Lang.T("  未解決: ", "  未解决: ", "  Unresolved: ") + s.Scene.Describe(c));
+            s.Print(Lang.T($"未解決的 {rest.Count} 處已用黃色框臨時標記(不寫入圖面), 輸入 DLCLEAR 清除, 用 DLCHECK 逐個檢視。", $"未解决的 {rest.Count} 处已用黄色框临时标记(不写入图纸), 输入 DLCLEAR 清除, 用 DLCHECK 逐个查看。", $"{rest.Count} unresolved overlap(s) marked with temporary yellow boxes (not saved in the drawing). DLCLEAR removes them; DLCHECK steps through them."));
         }
     }
 }

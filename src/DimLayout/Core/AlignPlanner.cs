@@ -4,29 +4,29 @@ using System.Linq;
 
 namespace DimLayout.Core
 {
-    /// <summary>某个标注的标注线沿法向的平移量。</summary>
+    /// <summary>某個標註的標註線沿法向的平移量。</summary>
     public readonly struct LineShift
     {
         public readonly int Dim; public readonly V2 Delta;
         public LineShift(int dim, V2 delta) { Dim = dim; Delta = delta; }
     }
 
-    /// <summary>对齐规划: 只沿标注线法向平移, 不改变测量方向和测量点。</summary>
+    /// <summary>對齊規劃: 只沿標註線法向平移, 不改變測量方向和測量點。</summary>
     public static class AlignPlanner
     {
-        /// <summary>方向平行的允许误差, 约 0.1 度。</summary>
+        /// <summary>方向平行的允許誤差, 約 0.1 度。</summary>
         public const double ParallelTol = 1.75e-3;
 
         public static bool Parallel(V2 a, V2 b) => Math.Abs(a.Unit.Cross(b.Unit)) < ParallelTol;
 
-        /// <summary>把方向规范到 [0,180) 度, 使同向标注可以比较。</summary>
+        /// <summary>把方向規範到 [0,180) 度, 使同向標註可以比較。</summary>
         public static V2 Canonical(V2 d)
         {
             d = d.Unit;
             return d.Y < -1e-6 || (Math.Abs(d.Y) <= 1e-6 && d.X < 0) ? -d : d;
         }
 
-        /// <summary>把与 dir 平行的线性标注移到过 through 点的直线上。</summary>
+        /// <summary>把與 dir 平行的線性標註移到過 through 點的直線上。</summary>
         public static List<LineShift> ToLine(IEnumerable<DimModel> dims, V2 dir, V2 through, out int skipped)
         {
             var res = new List<LineShift>();
@@ -42,7 +42,7 @@ namespace DimLayout.Core
         }
 
         /// <summary>
-        /// 一键处理用: 同方向、同侧、标注线只差不到半个排距且沿线方向相距不远的标注, 对齐到最外侧那条。
+        /// 一鍵處理用: 同方向、同側、標註線只差不到半個排距且沿線方向相距不遠的標註, 對齊到最外側那條。
         /// </summary>
         public static List<LineShift> SnapRows(IEnumerable<DimModel> dims, LayoutSettings s)
         {
@@ -55,7 +55,7 @@ namespace DimLayout.Core
                 {
                     DimModel head = rest[0];
                     double v = head.LinePt.Dot(n), tol = 0.5 * s.RowSpacing * head.Scale, reach = s.MaxMove * head.Scale;
-                    // 沿线方向逐个扩展, 避免把远处另一个视图的标注拉过来
+                    // 沿線方向逐個擴展, 避免把遠處另一個視圖的標註拉過來
                     var row = new List<DimModel> { head };
                     var (lo, hi) = ArrangePlanner.Span(head, u);
                     bool grown = true;

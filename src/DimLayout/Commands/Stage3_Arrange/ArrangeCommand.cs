@@ -7,7 +7,7 @@ using DimLayout.Core;
 
 namespace DimLayout.Commands
 {
-    /// <summary>DLARRANGE 标注整理: 小尺寸靠内, 总尺寸靠外, 统一排距。</summary>
+    /// <summary>DLARRANGE 標註整理: 小尺寸靠內, 總尺寸靠外, 統一排距。</summary>
     public sealed class ArrangeCommand
     {
         [CommandMethod("DLARRANGE", CommandHost.Flags)]
@@ -26,8 +26,8 @@ namespace DimLayout.Commands
             ArrangeResult r = ArrangePlanner.Plan(s.Scene.Movable, s.Scene.Engine, s.Set, s.Tick);
             int n = ed.ShiftLines(r.Shifts, s.Scene.Engine, s.Tick);
             int other = s.Scene.Movable.Count(d => d.Kind != DimKind.Linear);
-            s.Print($"整理: {r.Clusters} 组, 移动 {n} 个标注" + (other > 0 ? $"; 角度/半径/直径/坐标标注 {other} 个不参与分排" : "") + "。");
-            if (r.Widened > 0) s.Print($"  其中 {r.Widened} 组因文字较高, 排间距已自动加大。");
+            s.Print(Lang.T($"整理: {r.Clusters} 組, 移動 {n} 個標註", $"整理: {r.Clusters} 组, 移动 {n} 个标注", $"Arrange: {r.Clusters} group(s), {n} dimension(s) moved") + (other > 0 ? Lang.T($"; 角度/半徑/直徑/座標標註 {other} 個不參與分排", $"; 角度/半径/直径/坐标标注 {other} 个不参与分排", $"; {other} angular/radial/diametric/ordinate dimension(s) not arranged in rows") : "") + "。");
+            if (r.Widened > 0) s.Print(Lang.T($"  其中 {r.Widened} 組因文字較高, 排間距已自動加大。", $"  其中 {r.Widened} 组因文字较高, 排间距已自动加大。", $"  Row spacing was increased for {r.Widened} group(s) because of tall text."));
         }
     }
 }

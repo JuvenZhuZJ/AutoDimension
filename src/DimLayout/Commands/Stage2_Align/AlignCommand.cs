@@ -10,7 +10,7 @@ using DimLayout.Core;
 
 namespace DimLayout.Commands
 {
-    /// <summary>DLALIGN 把选中的平行标注对齐到基准标注或拾取点。</summary>
+    /// <summary>DLALIGN 把選中的平行標註對齊到基準標註或拾取點。</summary>
     public sealed class AlignCommand
     {
         [CommandMethod("DLALIGN", CommandHost.Flags)]
@@ -20,15 +20,15 @@ namespace DimLayout.Commands
             CommandHost.Run("DLALIGN", true,
                 s =>
                 {
-                    var o = new PromptEntityOptions("\n选择基准标注") { AllowNone = false };
-                    o.SetRejectMessage("\n请选择线性或对齐标注。");
+                    var o = new PromptEntityOptions(Lang.T("\n選擇基準標註", "\n选择基准标注", "\nSelect base dimension")) { AllowNone = false };
+                    o.SetRejectMessage(Lang.T("\n請選擇線性或對齊標註。", "\n请选择线性或对齐标注。", "\nSelect a linear or aligned dimension."));
                     o.AddAllowedClass(typeof(RotatedDimension), true);
                     o.AddAllowedClass(typeof(AlignedDimension), true);
-                    o.Keywords.Add("Point", "P", "拾取点(P)");
+                    o.Keywords.Add("Point", "P", Lang.T("拾取點(P)", "拾取点(P)", "Point"));
                     PromptEntityResult r = s.Ed.GetEntity(o);
                     if (r.Status == PromptStatus.OK) { baseId = r.ObjectId; return true; }
                     if (r.Status != PromptStatus.Keyword) return false;
-                    PromptPointResult p = s.Ed.GetPoint("\n拾取标注线要通过的点");
+                    PromptPointResult p = s.Ed.GetPoint(Lang.T("\n拾取標註線要通過的點", "\n拾取标注线要通过的点", "\nPick a point for the dimension line to pass through"));
                     if (p.Status != PromptStatus.OK) return false;
                     point = GeometryReader.To2(p.Value.TransformBy(s.Ed.CurrentUserCoordinateSystem));
                     return true;
@@ -40,22 +40,22 @@ namespace DimLayout.Commands
                     if (!baseId.IsNull)
                     {
                         int i = s.Scene.Ids.IndexOf(baseId);
-                        if (i < 0) { s.Print("无法读取基准标注。"); return; }
+                        if (i < 0) { s.Print(Lang.T("無法讀取基準標註。", "无法读取基准标注。", "Cannot read the base dimension.")); return; }
                         DimModel b = s.Scene.Scene.Dims[i];
                         dir = b.Dir; point = b.LinePt;
                     }
                     else
                     {
-                        // 拾取点没有方向, 取选中标注中数量最多的方向
+                        // 拾取點沒有方向, 取選中標註中數量最多的方向
                         List<DimModel> lin = dims.Where(d => d.Kind == DimKind.Linear).ToList();
-                        if (lin.Count == 0) { s.Print("没有可对齐的线性标注。"); return; }
+                        if (lin.Count == 0) { s.Print(Lang.T("沒有可對齊的線性標註。", "没有可对齐的线性标注。", "No linear dimensions to align.")); return; }
                         dir = lin.GroupBy(d => lin.First(x => AlignPlanner.Parallel(x.Dir, d.Dir)))
                                  .OrderByDescending(g => g.Count()).First().Key.Dir;
                     }
                     List<LineShift> shifts = AlignPlanner.ToLine(dims, dir, point, out int skipped);
                     var ed = new DimEditor(s.Db, s.Scene);
                     int n = ed.ShiftLines(shifts, s.Scene.Engine, s.Tick);
-                    s.Print($"已对齐 {n} 个标注; 已在位 {dims.Count - skipped - shifts.Count} 个; 方向不平行或非线性 {skipped} 个。");
+                    s.Print(Lang.T($"已對齊 {n} 個標註; 已在位 {dims.Count - skipped - shifts.Count} 個; 方向不平行或非線性 {skipped} 個。", $"已对齐 {n} 个标注; 已在位 {dims.Count - skipped - shifts.Count} 个; 方向不平行或非线性 {skipped} 个。", $"Aligned {n}; already in place {dims.Count - skipped - shifts.Count}; not parallel or not linear {skipped}."));
                     s.PrintFailures(ed);
                 });
         }

@@ -6,11 +6,11 @@ using DimLayout.Core;
 
 namespace DimLayout.Cad
 {
-    /// <summary>读取当前空间, 建立核心算法所需的场景。</summary>
+    /// <summary>讀取目前空間, 建立核心演算法所需的場景。</summary>
     internal sealed class CadScene
     {
         public readonly Scene Scene = new Scene();
-        public readonly List<ObjectId> Ids = new List<ObjectId>();   // 与 Scene.Dims 一一对应
+        public readonly List<ObjectId> Ids = new List<ObjectId>();   // 與 Scene.Dims 一一對應
         public DimReader Reader;
         public OverlapEngine Engine;
 
@@ -37,7 +37,7 @@ namespace DimLayout.Cad
                 tick();
                 if (!(tr.GetObject(id, OpenMode.ForRead) is Entity e)) continue;
                 bool isPicked = picked.Contains(id);
-                if (isPicked) cs.Selected++;    // 全选可能包含其他布局的标注, 只统计当前空间
+                if (isPicked) cs.Selected++;    // 全選可能包含其他配置的標註, 只統計目前空間
                 if (!e.Visible || LayerHidden(e.LayerId)) { if (isPicked) cs.Hidden++; continue; }
                 layers.TryGetValue(e.LayerId, out var lay);
 
@@ -49,7 +49,7 @@ namespace DimLayout.Cad
                     if (m == null) { if (isPicked) cs.Unreadable++; continue; }
                     if (isPicked)
                     {
-                        if (lay.locked) cs.Locked++;                    // 锁定图层: 不修改, 仍作为障碍物
+                        if (lay.locked) cs.Locked++;                    // 鎖定圖層: 不修改, 仍作為障礙物
                         else if (!DimReader.IsSupported(d)) cs.Unsupported++;
                         else { m.Target = true; m.Movable = m.Kind != DimKind.Other; }
                     }
@@ -74,15 +74,18 @@ namespace DimLayout.Cad
 
         public IEnumerable<DimModel> Movable => Scene.Dims.Where(d => d.Movable);
 
+        private string LineOwner(Conflict c) => c.A == c.B ? Lang.T("自己的尺寸界線", "自己的尺寸界线", "its own extension line") : Scene.Dims[c.B].Label;
+
         public string Describe(Conflict c)
         {
             string a = Scene.Dims[c.A].Label;
             switch (c.Kind)
             {
-                case ConflictKind.TextText: return $"文字-文字  {a} 与 {Scene.Dims[c.B].Label}";
-                case ConflictKind.TextLine: return $"文字-标注线/界线  {a} 的文字与 {(c.A == c.B ? "自己的尺寸界线" : Scene.Dims[c.B].Label)}";
-                case ConflictKind.TextGraphic: return $"文字-图形  {a} 与 {Scene.Obstacles[c.B].Label}";
-                default: return $"标注线-标注线  {a} 与 {Scene.Dims[c.B].Label}";
+                case ConflictKind.TextText: return Lang.T($"文字-文字  {a} 與 {Scene.Dims[c.B].Label}", $"文字-文字  {a} 与 {Scene.Dims[c.B].Label}", $"Text-text  {a} and {Scene.Dims[c.B].Label}");
+                case ConflictKind.TextLine: return Lang.T($"文字-標註線/界線  {a} 的文字與 {LineOwner(c)}", $"文字-标注线/界线  {a} 的文字与 {LineOwner(c)}",
+                    $"Text-dim/extension line  text of {a} and {LineOwner(c)}");
+                case ConflictKind.TextGraphic: return Lang.T($"文字-圖形  {a} 與 {Scene.Obstacles[c.B].Label}", $"文字-图形  {a} 与 {Scene.Obstacles[c.B].Label}", $"Text-geometry  {a} and {Scene.Obstacles[c.B].Label}");
+                default: return Lang.T($"標註線-標註線  {a} 與 {Scene.Dims[c.B].Label}", $"标注线-标注线  {a} 与 {Scene.Dims[c.B].Label}", $"Dim line-dim line  {a} and {Scene.Dims[c.B].Label}");
             }
         }
     }
