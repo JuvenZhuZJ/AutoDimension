@@ -15,6 +15,7 @@ namespace DimLayout.Commands
         private readonly TextBox _layers = new TextBox { Dock = DockStyle.Fill };
         private readonly CheckedListBox _list = new CheckedListBox { Dock = DockStyle.Fill, CheckOnClick = true, IntegralHeight = false };
         private readonly CheckBox _auto = new CheckBox { Text = Lang.T("啟動時自動檢查並安裝更新(每天一次)", "启动时自动检查并安装更新(每天一次)", "Check for and install updates at startup (once a day)"), AutoSize = true };
+        private readonly CheckBox _narrow = new CheckBox { Text = Lang.T("文字放不下時略微收窄全部標註文字(不小於 80%)", "文字放不下时略微收窄全部标注文字(不小于 80%)", "Narrow all dimension text slightly when it doesn't fit (80% or more)"), AutoSize = true };
         private readonly string _source;    // 更新來源不在視窗中顯示, 儲存時原樣寫回
         private readonly ComboBox _lang = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
         private static readonly string[] Codes = { Lang.Auto, Lang.Hant, Lang.Hans, Lang.En };
@@ -29,7 +30,7 @@ namespace DimLayout.Commands
             AutoScaleMode = AutoScaleMode.Font;
             StartPosition = FormStartPosition.CenterParent;
             MinimizeBox = MaximizeBox = false;
-            ClientSize = new Size(480, 720); MinimumSize = new Size(440, 560);
+            ClientSize = new Size(480, 740); MinimumSize = new Size(440, 560);
 
             var t = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(10) };
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 65));
@@ -51,6 +52,7 @@ namespace DimLayout.Commands
             // 其他圖面中選過的樣式在此圖面可能不存在, 仍保留在清單中, 以免儲存時遺失
             if (!string.IsNullOrEmpty(s.SmallStyle) && !styles.Contains(s.SmallStyle, StringComparer.OrdinalIgnoreCase)) _small.Items.Add(s.SmallStyle);
             PutLang(s);
+            Wide(t, _narrow, SizeType.AutoSize, 0);
             Row(t, Lang.T("文字過大時改用的標註樣式", "文字过大时改用的标注样式", "Dimension style for oversized text"), _small);
             Row(t, Lang.T("圖面改動後自動重排標註", "图纸改动后自动重排标注", "Re-layout after drawing changes"), _watch);
             Row(t, Lang.T("介面語言", "界面语言", "Language"), _lang);
@@ -97,6 +99,7 @@ namespace DimLayout.Commands
         {
             _lang.SelectedIndex = Math.Max(0, Array.IndexOf(Codes, s.Language));
             _small.SelectedIndex = string.IsNullOrEmpty(s.SmallStyle) ? 0 : Math.Max(0, _small.FindStringExact(s.SmallStyle));
+            _narrow.Checked = s.NarrowText;
             _watch.SelectedIndex = (int)s.AutoLayout;   // 選項順序與 AutoLayoutMode 相同
         }
         private static void Put(NumericUpDown n, double v) =>
@@ -139,6 +142,7 @@ namespace DimLayout.Commands
                 TextGap = (double)_gap.Value, FirstRow = (double)_first.Value, RowSpacing = (double)_row.Value,
                 MaxMove = (double)_max.Value, MaxIterations = (int)_iter.Value, ScaleOverride = (double)_scale.Value,
                 ObstacleLayers = _layers.Text.Trim(),
+                NarrowText = _narrow.Checked,
                 SmallStyle = _small.SelectedIndex > 0 ? (string)_small.SelectedItem : "",
                 Language = Codes[_lang.SelectedIndex], AutoLayout = (AutoLayoutMode)_watch.SelectedIndex, AutoUpdate = _auto.Checked, UpdateSource = _source
             };

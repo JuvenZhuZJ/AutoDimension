@@ -69,6 +69,9 @@ namespace DimLayout.Core
         public static bool Strayed(Item it) => it.HasText &&
             (Math.Abs(it.Side) > it.R + 1.5 * it.H || it.Along - it.W > it.Hi + 2 * it.H || it.Along + it.W < it.Lo - 2 * it.H);
 
+        /// <summary>文字在標註線的非慣用側, 但寬度足以放回兩條尺寸界線之間。</summary>
+        public static bool Flipped(Item it) => it.HasText && it.Side * it.Home < 0 && 2 * it.W + 0.2 * it.H <= it.Hi - it.Lo;
+
         /// <summary>
         /// 安排一排文字。outer: 更外各排標註(其尺寸界線會穿過本排)。返回放不下的標註, 由呼叫者移到新的一排。
         /// </summary>
@@ -113,8 +116,8 @@ namespace DimLayout.Core
                     if (side > 0) side = Math.Max(side, it.R + it.Stub + line);
                 }
                 double[] walls = side > 0 && side - it.R >= it.Stub ? cross : inner;
-                double? c = Fit(it, it.Mid, it.Lo, it.Hi, side, walls, line, st, gap);
-                if (c != null) yield return (new Slot(c.Value, side), over + (flip ? 2 : 0) + Math.Abs(c.Value - it.Mid) / it.H * 0.3);
+                var c = Fit(it, it.Mid, it.Lo, it.Hi, side, walls, line, st, gap);
+                if (c != null) yield return (new Slot(c.Value.at, side), c.Value.cost + over + (flip ? 2 : 0) + Math.Abs(c.Value.at - it.Mid) / it.H * 0.3);
             }
             // 緊靠箭頭外側, 只適合很短的尺寸; 其餘的換到標註線另一側更清楚。
             // 相鄰一側還有同排標註時容易誤讀, 代價也較高
@@ -123,14 +126,24 @@ namespace DimLayout.Core
             {
                 double c0 = dir < 0 ? it.Lo - it.W - pad : it.Hi + it.W + pad;
                 double[] walls = it.Home > 0 && it.Home - it.R >= it.Stub ? cross : inner;
-                if (Fit(it, c0, c0, c0, it.Home, walls, line, st, gap) == null) continue;
+                var fit = Fit(it, c0, c0, c0, it.Home, walls, line, st, gap);
+                if (fit == null) continue;
                 bool taken = row.Any(o => o != it && (dir < 0 ? o.Lo < it.Lo - line && o.Hi > c0 - it.W : o.Hi > it.Hi + line && o.Lo < c0 + it.W));
-                yield return (new Slot(c0, it.Home), (taken ? 6 : 1.5) + (tiny ? 0 : 8));
+                yield return (new Slot(c0, it.Home), fit.Value.cost + (taken ? 6 : 1.5) + (tiny ? 0 : 8));
             }
         }
 
         /// <summary>在 [min, max] 內找離 want 最近、不壓線也不碰已放文字的位置。</summary>
-        private static double? Fit(Item it, double want, double min, double max, double side, double[] walls, double wallGap, State st, double gap)
+        private static (double at, double cost)? Fit(Item it, double want, double min, double max, double side, double[] walls, double wallGap, State st, double gap)
+        {
+            double? c = FitGap(it, want, min, max, side, walls, wallGap, st, gap);
+            if (c != null) return (c.Value, 0);
+            // 設定的間隙是理想值: 留不出來時寧可與同排文字靠近一些(仍不相碰), 也不換到另一側
+            double tight = 0.15 * it.H;
+            c = gap > tight ? FitGap(it, want, min, max, side, walls, wallGap, st, tight) : null;
+            return c == null ? ((double, double)?)null : (c.Value, 0.5);
+        }
+        private static double? FitGap(Item it, double want, double min, double max, double side, double[] walls, double wallGap, State st, double gap)
         {
             var blocks = new List<(double lo, double hi)>();
             foreach (double w in walls)

@@ -84,6 +84,20 @@ namespace DimLayout.Cad
             return cs;
         }
 
+        /// <summary>模型空間和所有配置中的全部標註。</summary>
+        public static List<ObjectId> AllDims(Transaction tr, Database db, Action tick)
+        {
+            var r = new List<ObjectId>();
+            foreach (ObjectId bid in (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead))
+            {
+                var btr = (BlockTableRecord)tr.GetObject(bid, OpenMode.ForRead);
+                if (!btr.IsLayout) continue;
+                foreach (ObjectId id in btr) { tick(); if (id.ObjectClass.IsDerivedFrom(DimClass)) r.Add(id); }
+            }
+            return r;
+        }
+        private static readonly Autodesk.AutoCAD.Runtime.RXClass DimClass = Autodesk.AutoCAD.Runtime.RXObject.GetClass(typeof(Dimension));
+
         private static bool InRegion(Entity e, Box region)
         {
             try { return GeometryReader.ExtentsBox(e).Box.Intersects(region); }

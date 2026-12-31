@@ -24,6 +24,39 @@ namespace DimLayout.Core
             return r.Any(d => Space(d) >= 0.7 * 2 * d.Text.Radius(d.Dir)) ? r.Select(d => d.Index).ToList() : new List<int>();
         }
 
+        /// <summary>可用的字寬百分比, 從寬到窄; 不低於 80%。</summary>
+        public static readonly int[] Widths = { 100, 95, 90, 85, 80 };
+
+        /// <summary>
+        /// 所有標註共用的字寬百分比: 取能讓最多文字放進自己兩條尺寸界線之間的最寬的一檔。
+        /// 收窄沒有幫助時返回 100。很短的尺寸不計入, 它們的文字本來就在箭頭外側。
+        /// </summary>
+        /// <param name="dims">標註和它目前的字寬百分比。</param>
+        public static int CommonWidth(IEnumerable<(DimModel dim, int now)> dims)
+        {
+            var need = new int[Widths.Length];
+            foreach (var (d, now) in dims)
+            {
+                if (d.Kind != DimKind.Linear || !d.HasText) continue;
+                double w = 2 * Math.Abs(d.Text.U.Dot(d.Dir)) * d.Text.HW * 100 / now, h = 2 * Math.Abs(d.Text.V.Dot(d.Dir)) * d.Text.HH;
+                if (Space(d) < 0.7 * (w + h)) continue;
+                for (int k = 0; k < Widths.Length; k++)
+                    if (w * Widths[k] / 100 + h + 0.2 * d.TextHeight > Space(d)) need[k]++;
+            }
+            return Widths[Array.IndexOf(need, need.Min())];
+        }
+
+        private static readonly Regex Suffix = new Regex(@"^(.+)_DL(95|90|85|80)$");
+        /// <summary>收窄用的文字樣式名稱, 例如 Standard_DL90; 100 返回原樣式。</summary>
+        public static string StyleName(string name, int width) => width == 100 ? BaseStyle(name, out _) : BaseStyle(name, out _) + "_DL" + width;
+        /// <summary>由收窄樣式的名稱還原出原樣式名稱和百分比。</summary>
+        public static string BaseStyle(string name, out int width)
+        {
+            Match m = Suffix.Match(name);
+            width = m.Success ? int.Parse(m.Groups[2].Value) : 100;
+            return m.Success ? m.Groups[1].Value : name;
+        }
+
         /// <summary>一張圖面只用一個標註樣式, 因此要麼全部切換, 要麼都不切換。</summary>
         /// <param name="bigInOther">文字放不下且還不是較小樣式的標註數。</param>
         /// <param name="inSmall">整張圖面中已是較小樣式的標註數。</param>

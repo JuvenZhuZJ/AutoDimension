@@ -164,11 +164,32 @@ namespace DimLayout.Cad
             return failed;
         }
 
+        /// <summary>只替換這個標註的文字樣式(DIMTXSTY 替代值), 標註樣式和文字內容不變。失敗時還原並返回 false。</summary>
+        public static bool SetTextStyle(Session s, ObjectId id, ObjectId textStyle)
+        {
+            using (Transaction tr = s.Db.TransactionManager.StartTransaction())
+            {
+                try
+                {
+                    var d = (Dimension)tr.GetObject(id, OpenMode.ForWrite);
+                    var inv = new Invariant(d);
+                    string shown = d.FormatMeasurement(d.Measurement, d.DimensionText);
+                    d.TextStyleId = textStyle;
+                    d.RecomputeDimensionBlock(true);
+                    if (inv.Holds(d) && TextFit.SameText(shown, d.FormatMeasurement(d.Measurement, d.DimensionText))) { tr.Commit(); return true; }
+                }
+                catch (Autodesk.AutoCAD.Runtime.Exception) { }
+                tr.Abort();
+                return false;
+            }
+        }
+
         private static void SetStyle(Dimension d, ObjectId style, DimStyleTableRecord rec)
         {
             d.DimensionStyle = style;
             // 標註上原有的大小替代值會蓋過新樣式, 改為新樣式的值; 其他替代值(精度、字首等)不動
             if (d.Dimscale != rec.Dimscale) d.Dimscale = rec.Dimscale;
+            if (d.TextStyleId != rec.Dimtxsty) d.TextStyleId = rec.Dimtxsty;  // 收窄用的文字樣式也在此還原
             if (d.Dimtxt != rec.Dimtxt) d.Dimtxt = rec.Dimtxt;
             if (d.Dimasz != rec.Dimasz) d.Dimasz = rec.Dimasz;
             if (d.Dimgap != rec.Dimgap) d.Dimgap = rec.Dimgap;

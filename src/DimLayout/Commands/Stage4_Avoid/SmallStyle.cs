@@ -18,6 +18,8 @@ namespace DimLayout.Commands
         /// </summary>
         public static bool Offer(Session s)
         {
+            // 先試略微收窄文字(若已開啟), 仍放不下才建議換樣式
+            if (NarrowText.Apply(s)) s.Scene = CadScene.Build(s.Tr, s.Db, s.Selection, s.Set, s.Tick);
             List<int> big = TextFit.TooBig(s.Scene.Movable);
             string name = s.Set.SmallStyle, found = Lang.T($"有 {big.Count} 個標註的文字比可用空間大。", $"有 {big.Count} 个标注的文字比可用空间大。", $"The text of {big.Count} dimension(s) is too big for its space.");
             if (string.IsNullOrEmpty(name))
@@ -81,6 +83,7 @@ namespace DimLayout.Commands
             if (inBlocks > 0) s.Print(Lang.T($"  圖塊定義內另有 {inBlocks} 個標註使用其他樣式, 沒有更換。", $"  图块定义内另有 {inBlocks} 个标注使用其他样式, 没有更换。", $"  {inBlocks} dimension(s) inside block definitions use another style and were not changed."));
 
             // 文字變小後整張圖面重新排距, 包括沒有選中的標註
+            NarrowText.Apply(s);        // 按新的字高重新決定字寬
             s.Selection = null;
             foreach (ObjectId space in rest.Select(id => ((Dimension)s.Tr.GetObject(id, OpenMode.ForRead)).OwnerId).Distinct().ToList())
             {

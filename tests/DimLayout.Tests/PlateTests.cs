@@ -123,6 +123,35 @@ namespace DimLayout.Tests
             Assert.Empty(ArrangePlanner.Plan(s.Dims, e, set, onlyBad: true).Moves);
         }
 
+        /// <summary>豎向一排三個尺寸, 中間的文字剛好放得下(虛構尺寸): 都留在慣用的一側, 不因同排間隙不足而換側。</summary>
+        [Fact]
+        public void TextThatFitsStaysOnUsualSide()
+        {
+            foreach (double gap in new[] { 1, 1.5 }) foreach (double w in new[] { 4.5, 4.6, 4.7 })
+            {
+                var s = new Scene(); double k = 0.4 * H;
+                Dim(s, 0, 4.8 * H, true, -0.2 * H, 0, 4.5, true, k); Dim(s, 4.8 * H, 9.8 * H, true, -0.2 * H, 0, w, true, k);
+                Dim(s, 9.8 * H, 10.3 * H, true, -0.2 * H, 0, 1.2, false, k);
+                foreach (DimModel d in s.Dims) for (int i = 1; i < 3; i++)      // 尺寸界線超出標註線半個字高
+                    d.Lines[i] = new DimSeg(new Seg(d.Lines[i].Seg.A, d.Lines[i].Seg.B + new V2(0.3 - 0.5 * H, 0)), LineKind.ExtLine);
+                AvoidResult r = AvoidSolver.RunAll(new OverlapEngine(s), new LayoutSettings { TextGap = gap }, new FakeApplier());
+                Assert.Equal(0, r.After);
+                Assert.All(s.Dims, d => Assert.True(d.Text.C.X < d.LinePt.X));
+                DimModel m = s.Dims[1];
+                Assert.InRange(m.Text.C.Y, 4.8 * H + m.Text.HW, 9.8 * H - m.Text.HW);
+                Assert.True(m.Text.C.Y - m.Text.HW - s.Dims[0].Text.C.Y - s.Dims[0].Text.HW >= 0.15 * H - 1e-9);
+
+                // 舊版已經把它換到另一側而且沒有重疊: 再執行避讓時應放回來, 之後不再變動
+                m = m.Simulate(new Move(0, -2 * (m.Text.C - m.LinePt).Dot(m.Dir.Perp), 0, TextMode.Free));
+                m.TextPlace = TextPlace.Above; s.Dims[1] = m;
+                var e = new OverlapEngine(s); var set = new LayoutSettings { TextGap = gap };
+                Assert.Empty(e.DetectAll());
+                Assert.Equal(0, AvoidSolver.RunAll(e, set, new FakeApplier()).After);
+                Assert.True(s.Dims[1].Text.C.X < s.Dims[1].LinePt.X);
+                Assert.Empty(ArrangePlanner.Plan(s.Dims, e, set, onlyBad: true).Moves);
+            }
+        }
+
         /// <summary>換成較小文字後重新排距: 各排向圖形靠近, 不產生重疊, 文字仍在自己的標註線旁。</summary>
         [Theory]
         [InlineData(0.6)] [InlineData(0.4)]

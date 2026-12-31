@@ -69,7 +69,7 @@ namespace DimLayout.Core
                     checkCancel?.Invoke();
                     if (!onlyBad && !noWorse) { PlanCluster(c, u, n, engine, s, res, false); continue; }
 
-                    bool unclear = !onlyBad || Cramped(c, u, n) || c.Any(d => RowText.Strayed(RowText.Measure(d, u, n)));
+                    bool unclear = !onlyBad || Cramped(c, u, n) || c.Select(d => RowText.Measure(d, u, n)).Any(i => RowText.Strayed(i) || RowText.Flipped(i));
                     if (onlyBad && !unclear && !c.Any(d => bad.Contains(d.Index))) continue;
                     var part = new ArrangeResult();
                     PlanCluster(c, u, n, engine, s, part, onlyBad);

@@ -239,6 +239,25 @@ namespace DimLayout.Tests
         }
 
         [Theory]
+        [InlineData(100, 9, 100)] [InlineData(100, 9.7, 95)] [InlineData(100, 10, 90)] [InlineData(100, 10.8, 85)] [InlineData(100, 11.6, 80)]   // 間距 10, 字高 3.5 時需留 0.7
+        [InlineData(100, 13, 100)]                                                                                    // 收窄到 80% 也放不下: 不收窄
+        [InlineData(80, 8, 90)] [InlineData(85, 6, 100)]                                                              // 已收窄的按原寬度重新計算
+        public void TextFit_CommonWidth(int now, double textWidth, int want)
+        {
+            var s = new Scene();
+            T.Dim(s, P(0, 0), P(10, 0), 10, textWidth); T.Dim(s, P(10, 0), P(90, 0), 10, textWidth);
+            T.Dim(s, P(90, 0), P(93, 0), 10, textWidth);        // 很短的尺寸不影響結果
+            Assert.Equal(want, TextFit.CommonWidth(s.Dims.Select(d => (d, now))));
+        }
+
+        [Fact]
+        public void TextFit_StyleNames()
+        {
+            Assert.Equal("A_DL90", TextFit.StyleName("A", 90)); Assert.Equal("A_DL80", TextFit.StyleName("A_DL90", 80));
+            Assert.Equal("A", TextFit.StyleName("A_DL90", 100)); Assert.Equal("A_DL7", TextFit.StyleName("A_DL7", 100));
+        }
+
+        [Theory]
         [InlineData(2, 0, 9, SwitchReason.TooBig)] [InlineData(1, 5, 4, SwitchReason.TooBig)] [InlineData(0, 5, 4, SwitchReason.Mixed)]
         [InlineData(0, 9, 0, SwitchReason.None)] [InlineData(0, 0, 9, SwitchReason.None)]
         public void TextFit_WholeDrawingSwitch(int big, int small, int other, SwitchReason want) => Assert.Equal(want, TextFit.Reason(big, small, other));
@@ -341,8 +360,9 @@ namespace DimLayout.Tests
             string f = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".xml");
             try
             {
-                new LayoutSettings { TextGap = 2.5, ObstacleLayers = "*,~軸線", SmallStyle = "小字" }.Save(f);
+                new LayoutSettings { TextGap = 2.5, ObstacleLayers = "*,~軸線", SmallStyle = "小字", NarrowText = true }.Save(f);
                 LayoutSettings s = LayoutSettings.Load(f);
+                Assert.True(s.NarrowText);
                 Assert.Equal((2.5, "*,~軸線", "小字"), (s.TextGap, s.ObstacleLayers, s.SmallStyle));
                 // 舊版檔案: 沒改過的舊預設值換成新值, 改過的保留
                 string Old(string first) => $"<LayoutSettings><FirstRow>{first}</FirstRow><RowSpacing>8</RowSpacing></LayoutSettings>";
