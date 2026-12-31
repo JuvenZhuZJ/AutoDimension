@@ -22,7 +22,8 @@ namespace DimLayout.Commands
     internal static class RibbonHost
     {
         private static bool _hooked, _idle, _waiting;
-        private static string _lang;        // 目前索引標籤使用的語言
+        private static string _lang;        // 目前索引標籤使用的語言和主題
+        private static bool _dark;
 
         internal static void Apply(LayoutSettings s)
         {
@@ -32,7 +33,8 @@ namespace DimLayout.Commands
                 _hooked = true;
                 AcApp.SystemVariableChanged += (o, e) =>
                 {
-                    if (string.Equals(e.Name, "WSCURRENT", StringComparison.OrdinalIgnoreCase)) Schedule();
+                    if (string.Equals(e.Name, "WSCURRENT", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(e.Name, "COLORTHEME", StringComparison.OrdinalIgnoreCase)) Schedule();
                 };
             }
             Schedule();
@@ -59,13 +61,14 @@ namespace DimLayout.Commands
                     return;
                 }
                 RibbonTab old = ribbon.FindTab(RibbonUi.TabId);
-                if (old != null && _lang == Lang.Current) return;
+                bool dark = Convert.ToInt32(AcApp.GetSystemVariable("COLORTHEME")) == 0;   // 0 深色, 1 淺色
+                if (old != null && _lang == Lang.Current && _dark == dark) return;
                 bool active = old != null && old.IsActive;
-                RibbonTab tab = RibbonUi.Build(name => new Send(name));     // 先建立成功再移除舊的
+                RibbonTab tab = RibbonUi.Build(name => new Send(name), dark);     // 先建立成功再移除舊的
                 if (old != null) ribbon.Tabs.Remove(old);
                 ribbon.Tabs.Add(tab);
                 if (active) tab.IsActive = true;
-                _lang = Lang.Current;
+                _lang = Lang.Current; _dark = dark;
             }
             catch (System.Exception ex)
             {
