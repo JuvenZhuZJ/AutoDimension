@@ -103,7 +103,7 @@ Section "DimLayout"
   ; 最後才寫入 PackageContents.xml, 中途失敗時舊版本仍可使用
   ${IfNot} ${Errors}
     SetOutPath "${BUNDLE}"
-    File "${DIST}/DimLayout.bundle/PackageContents.xml"
+    File "${DIST}\DimLayout.bundle\PackageContents.xml"
     WriteUninstaller "${BUNDLE}\uninstall.exe"
   ${EndIf}
   ${If} ${Errors}
