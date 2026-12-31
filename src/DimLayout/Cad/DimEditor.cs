@@ -9,7 +9,8 @@ namespace DimLayout.Cad
     /// <summary>
     /// 唯一會修改標註的類。每次修改都在巢狀交易中進行:
     /// 改動 -> 重新生成圖塊 -> 核對不變量 -> 讀取實際幾何, 任何一步失敗都只復原這一個標註。
-    /// 只寫 DimLinePoint / ArcPoint / LeaderEndPoint / TextPosition / Dimtmove, 不碰測量點、文字內容和樣式。
+    /// 排版只寫 DimLinePoint / ArcPoint / LeaderEndPoint / TextPosition / Dimtmove(直徑標註另寫兩個弦點), 不碰文字內容和樣式;
+    /// 只有 SwitchStyle 會更換標註樣式, 且必須先經使用者同意。
     /// </summary>
     internal sealed class DimEditor : IMoveApplier
     {
@@ -28,9 +29,9 @@ namespace DimLayout.Cad
             {
                 _measure = d.Measurement; _text = d.DimensionText; _style = d.DimensionStyle; _pts = Points(d);
             }
-            public bool Holds(Dimension d)
+            public bool Holds(Dimension d, ObjectId? newStyle = null)
             {
-                if (_text != d.DimensionText || _style != d.DimensionStyle) return false;
+                if (_text != d.DimensionText || (newStyle ?? _style) != d.DimensionStyle) return false;
                 if (Math.Abs(_measure - d.Measurement) > 1e-7 * Math.Max(1, Math.Abs(_measure))) return false;
                 Point3d[] p = Points(d);
                 for (int i = 0; i < p.Length; i++)
@@ -120,8 +121,36 @@ namespace DimLayout.Cad
             return n;
         }
 
+        // ---------------- 更換樣式 ----------------
+        /// <summary>
+        /// 換成較小的標註樣式。文字沒有變小, 或顯示的內容(數字、單位、字首字尾)會改變時, 還原這個標註並返回 false。
+        /// </summary>
+        public bool SwitchStyle(int index, ObjectId style, DimStyleTableRecord rec)
+        {
+            double was = _scene.Scene.Dims[index].TextHeight; string shown = null;
+            DimModel real = Edit(index, d =>
+            {
+                shown = d.FormatMeasurement(d.Measurement, d.DimensionText);
+                d.DimensionStyle = style;
+                // 標註上原有的大小替代值會蓋過新樣式, 改為新樣式的值; 其他替代值(精度、字首等)不動
+                if (d.Dimscale != rec.Dimscale) d.Dimscale = rec.Dimscale;
+                if (d.Dimtxt != rec.Dimtxt) d.Dimtxt = rec.Dimtxt;
+                if (d.Dimasz != rec.Dimasz) d.Dimasz = rec.Dimasz;
+                if (d.Dimgap != rec.Dimgap) d.Dimgap = rec.Dimgap;
+                if (d.Dimexe != rec.Dimexe) d.Dimexe = rec.Dimexe;
+                if (d.Dimexo != rec.Dimexo) d.Dimexo = rec.Dimexo;
+                if (!TextFit.SameText(shown, d.FormatMeasurement(d.Measurement, d.DimensionText)))
+                    throw new InvalidOperationException(Lang.T("新樣式會改變顯示的尺寸文字(單位或精度不同)", "新样式会改变显示的尺寸文字(单位或精度不同)", "the new style would change the value shown (different units or precision)"));
+            }, style);
+            if (real == null) return false;
+            if (real.TextHeight < was * 0.999) { Accept(); return true; }
+            Reject();
+            LastError = Lang.T("新樣式的文字並不比原來小", "新样式的文字并不比原来小", "the new style's text is not smaller");
+            return false;
+        }
+
         // ---------------- 公共 ----------------
-        private DimModel Edit(int index, Action<Dimension> change)
+        private DimModel Edit(int index, Action<Dimension> change, ObjectId? newStyle = null)
         {
             _nested = _db.TransactionManager.StartTransaction();
             try
@@ -130,7 +159,7 @@ namespace DimLayout.Cad
                 var inv = new Invariant(d);
                 change(d);
                 d.RecomputeDimensionBlock(true);
-                if (!inv.Holds(d)) throw new InvalidOperationException(Lang.T("測量值或測量點發生變化, 已還原", "测量值或测量点发生变化, 已还原", "The measurement or a definition point changed; reverted"));
+                if (!inv.Holds(d, newStyle)) throw new InvalidOperationException(Lang.T("測量值或測量點發生變化, 已還原", "测量值或测量点发生变化, 已还原", "The measurement or a definition point changed; reverted"));
                 DimModel real = _scene.Reader.Read(_nested, d, index);
                 if (real == null) throw new InvalidOperationException(Lang.T("無法讀取更新後的標註圖塊", "无法读取更新后的标注图块", "Cannot read the regenerated dimension block"));
                 real.Target = _scene.Scene.Dims[index].Target;

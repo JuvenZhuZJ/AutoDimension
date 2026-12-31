@@ -223,6 +223,8 @@ namespace DimLayout.Core
             }
             else
             {
+                // 線性標註不用引線把文字拉走, 避不開時留在標註線旁並由呼叫者標記
+                if (o.Kind == DimKind.Linear) yield break;
                 // 引線: 在文字四周的網格上找空位
                 double sx = Math.Max(o.TextHeight, max / 40), sy = Math.Max(o.TextHeight * 0.5, max / 40);
                 // 座標標註本身就有引線, 不改 DIMTMOVE

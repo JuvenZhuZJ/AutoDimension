@@ -22,15 +22,21 @@ namespace DimLayout.Commands
             {
                 LayoutSettings old = LayoutSettings.Load();
                 Lang.Use(old.Language);
-                var layers = new List<string>();
+                var layers = new List<string>(); var styles = new List<string>();
                 using (Transaction tr = doc.Database.TransactionManager.StartOpenCloseTransaction())
                 {
                     foreach (ObjectId id in (LayerTable)tr.GetObject(doc.Database.LayerTableId, OpenMode.ForRead))
                         layers.Add(((LayerTableRecord)tr.GetObject(id, OpenMode.ForRead)).Name);
+                    foreach (ObjectId id in (DimStyleTable)tr.GetObject(doc.Database.DimStyleTableId, OpenMode.ForRead))
+                    {
+                        string n = ((DimStyleTableRecord)tr.GetObject(id, OpenMode.ForRead)).Name;
+                        if (n.IndexOf('|') < 0 && n.IndexOf('$') < 0) styles.Add(n);   // 不列外部參照的樣式和子樣式
+                    }
                     tr.Commit();
                 }
                 layers.Sort(StringComparer.CurrentCultureIgnoreCase);
-                using (var f = new SettingsForm(old, layers))
+                styles.Sort(StringComparer.CurrentCultureIgnoreCase);
+                using (var f = new SettingsForm(old, layers, styles))
                 {
                     if (AcApp.ShowModalDialog(f) != System.Windows.Forms.DialogResult.OK) return;
                     f.Result.Save();

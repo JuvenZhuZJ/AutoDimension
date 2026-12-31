@@ -17,6 +17,7 @@ namespace DimLayout.Core
         public int MaxIterations = 10;      // 避讓最多迭代輪數
         public double ScaleOverride = 0;    // 0=自動取標註比例; >0=強制使用該比例
         public string ObstacleLayers = "*"; // 參與避讓的圖層, 逗號分隔, 支援 * ?, ~ 字首表示排除
+        public string SmallStyle = "";      // 文字過大時可切換的標註樣式名稱, 空=不切換
         public string Language = Lang.Auto; // 介面語言: auto / zh-Hant / zh-Hans / en
         public AutoLayoutMode AutoLayout = AutoLayoutMode.Off; // 圖面改動後自動重排標註
         public bool AutoUpdate = true;      // 啟動時在背景檢查更新, 每天最多一次

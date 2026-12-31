@@ -20,6 +20,7 @@ namespace DimLayout.Commands
                     List<Conflict> before = s.Scene.Engine.DetectAll(s.Tick);
                     CheckCommand.Report(s, Lang.T("處理前重疊", "处理前重叠", "Overlaps before"), before);
 
+                    SmallStyle.Offer(s);
                     var ed = new DimEditor(s.Db, s.Scene);
                     ArrangeCommand.Execute(s, ed);
                     int n = ed.ShiftLines(AlignPlanner.SnapRows(s.Scene.Movable, s.Set), s.Scene.Engine, s.Tick);

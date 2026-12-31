@@ -224,20 +224,34 @@ namespace DimLayout.Tests
             Assert.Equal(P(20, 0).X, s.Dims[1].P1.X);
         }
 
-        [Fact]
-        public void Avoid_UsesLeaderAsLastResort()
+        [Theory]
+        [InlineData(DimKind.Radial)] [InlineData(DimKind.Linear)]
+        public void Avoid_LeaderOnlyForNonLinear(DimKind kind)
         {
             var s = new Scene();
             // 上下兩側以及外移方向都是密集線, 只有更遠處有空白
-            T.Dim(s, P(0, 0), P(100, 0), 10);
+            DimModel d = T.Dim(s, P(0, 0), P(100, 0), 10);
+            d.Kind = kind;
             for (double y = 5; y <= 24; y += 1) T.Line(s, -100, y, 200, y);
-            var set = new LayoutSettings { MaxMove = 25 };
-            var ap = new FakeApplier();
-            AvoidResult r = T.Solve(s, set, ap);
-            Assert.Equal(0, r.After);
-            Assert.Equal(1, r.Used.Values.Sum());
-            Assert.True((s.Dims[0].Text.C - P(50, 12.35)).Length <= 25 + 1e-6);
+            AvoidResult r = T.Solve(s, new LayoutSettings { MaxMove = 25 });
+            Assert.False(kind == DimKind.Linear && r.Used.ContainsKey(Strategy.Leader));
+            if (kind == DimKind.Radial) { Assert.Equal(0, r.After); Assert.Equal(1, r.Used[Strategy.Leader]); }
         }
+
+        [Fact]
+        public void TextFit_OnlyWhenMoreThanShortDims()
+        {
+            var s = new Scene();
+            T.Dim(s, P(0, 0), P(5, 0), 10); T.Dim(s, P(5, 0), P(60, 0), 10);
+            Assert.Empty(TextFit.TooBig(s.Dims));                                   // 只有很短的尺寸放不下
+            T.Dim(s, P(60, 0), P(69, 0), 10); T.Dim(s, P(69, 0), P(78, 0), 10, movable: false);
+            Assert.Equal(new[] { 0, 2 }, TextFit.TooBig(s.Dims));
+        }
+
+        [Theory]
+        [InlineData(@"\A1;4{\H0.7x;\S7/8;}""", @"\A1;4{\H1.0x;\S7#8;}""", true)] [InlineData(@"4{\H1x;\S7/8;}", @"4{\H1x;\S13/16;}", false)]
+        [InlineData("100", "100.0", false)] [InlineData("2x100 TYP", "2x100", false)] [InlineData("100", "100", true)]
+        public void TextFit_SameText(string a, string b, bool same) => Assert.Equal(same, TextFit.SameText(a, b));
 
         [Fact]
         public void Avoid_UnsolvableStaysInPlace()
@@ -322,9 +336,9 @@ namespace DimLayout.Tests
             string f = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".xml");
             try
             {
-                new LayoutSettings { TextGap = 2.5, ObstacleLayers = "*,~軸線" }.Save(f);
+                new LayoutSettings { TextGap = 2.5, ObstacleLayers = "*,~軸線", SmallStyle = "小字" }.Save(f);
                 LayoutSettings s = LayoutSettings.Load(f);
-                Assert.Equal((2.5, "*,~軸線"), (s.TextGap, s.ObstacleLayers));
+                Assert.Equal((2.5, "*,~軸線", "小字"), (s.TextGap, s.ObstacleLayers, s.SmallStyle));
                 // 舊版檔案: 沒改過的舊預設值換成新值, 改過的保留
                 string Old(string first) => $"<LayoutSettings><FirstRow>{first}</FirstRow><RowSpacing>8</RowSpacing></LayoutSettings>";
                 File.WriteAllText(f, Old("10")); Assert.Equal((6.0, 5.0), (LayoutSettings.Load(f).FirstRow, LayoutSettings.Load(f).RowSpacing));

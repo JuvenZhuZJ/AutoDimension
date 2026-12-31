@@ -18,8 +18,11 @@ namespace DimLayout.Commands
             CommandHost.Run("DLAVOID", true, null,
                 s =>
                 {
+                    int before = s.Scene.Engine.DetectAll(s.Tick).Count;
+                    SmallStyle.Offer(s);
                     var ed = new DimEditor(s.Db, s.Scene);
                     r = Execute(s, ed);
+                    r.Before = before;
                     s.Print(Lang.T($"重疊: 處理前 {r.Before} 處, 處理後 {r.After} 處。", $"重叠: 处理前 {r.Before} 处, 处理后 {r.After} 处。", $"Overlaps: {r.Before} before, {r.After} after."));
                     s.PrintFailures(ed);
                 },
