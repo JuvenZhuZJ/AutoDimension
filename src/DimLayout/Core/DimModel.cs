@@ -14,8 +14,8 @@ namespace DimLayout.Core
         public DimSeg(Seg s, LineKind k) { Seg = s; Kind = k; }
     }
 
-    /// <summary>Keep=不改 DIMTMOVE; Free=文字自由移動; Leader=文字移動並加引線。</summary>
-    public enum TextMode { Keep, Free, Leader }
+    /// <summary>Keep=不改 DIMTMOVE; Free=文字自由移動; Leader=文字移動並加引線; Reset=取消手動位置, 由 AutoCAD 按樣式擺放。</summary>
+    public enum TextMode { Keep, Free, Leader, Reset }
 
     public enum Strategy { SlideText, FlipSide, OffsetLine, Leader, Turn }
 
@@ -92,6 +92,8 @@ namespace DimLayout.Core
         /// </summary>
         public DimModel Simulate(Move m)
         {
+            // Reset 之後 AutoCAD 會擺在哪裡無法預知, 以兩箭頭正中估計
+            if (m.Mode == TextMode.Reset) m = new Move(Kind == DimKind.Linear && HasText ? ((P1 + P2) * 0.5 - Text.C).Dot(Dir) : 0, 0, m.Offset, TextMode.Keep);
             var r = (DimModel)MemberwiseClone();
             r.Lines = new List<DimSeg>(Lines.Count + 1);
             V2 shift = TextShift(m);
@@ -124,9 +126,11 @@ namespace DimLayout.Core
 
             V2 off = Kind == DimKind.Linear ? Outward * m.Offset : default;
             V2 n = Outward;
+            bool crossed = Kind == DimKind.Linear && (LinePt + off - (P1 + P2) * 0.5).Dot(n) < 0;    // 標註線移到測量點的另一側
             foreach (DimSeg d in Lines)
             {
-                if (m.Offset == 0 || Kind != DimKind.Linear) r.Lines.Add(d);
+                if (crossed && d.Kind == LineKind.ExtLine) r.Lines.Add(Mirror(d, n, off));
+                else if (m.Offset == 0 || Kind != DimKind.Linear) r.Lines.Add(d);
                 else if (d.Kind == LineKind.ExtLine) r.Lines.Add(Extend(d, V => V.Dot(n), V => V + off));
                 else r.Lines.Add(new DimSeg(new Seg(d.Seg.A + off, d.Seg.B + off), d.Kind));
             }
@@ -170,6 +174,14 @@ namespace DimLayout.Core
             double stop = Math.Max(0, len - Math.Min(r.Text.HW / Math.Max(1e-9, Math.Abs(d.Unit.Dot(r.Text.U))),
                                                      r.Text.HH / Math.Max(1e-9, Math.Abs(d.Unit.Dot(r.Text.V)))));
             r.Lines.Add(new DimSeg(new Seg(from, from + d.Unit * stop), LineKind.Tail));
+        }
+        /// <summary>標註線換到另一側時的尺寸界線: 與測量點的間隙和超出標註線的長度不變, 方向相反。</summary>
+        private DimSeg Mirror(DimSeg d, V2 n, V2 off)
+        {
+            V2 a = d.Seg.A, b = d.Seg.B;
+            if (a.Dot(n) > b.Dot(n)) (a, b) = (b, a);
+            V2 p = Math.Abs((a - P1).Dot(Dir)) <= Math.Abs((a - P2).Dot(Dir)) ? P1 : P2;
+            return new DimSeg(new Seg(a - n * (2 * (a - p).Dot(n)), b + off - n * (2 * (b - LinePt).Dot(n))), d.Kind);
         }
         /// <summary>尺寸界線只移動靠外的端點, 靠近測量點的端點不動。</summary>
         private static DimSeg Extend(DimSeg d, Func<V2, double> level, Func<V2, V2> move)

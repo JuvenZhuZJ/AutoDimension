@@ -121,6 +121,7 @@ namespace DimLayout.Core
             {
                 // 移動文字只能解決自己文字的重疊
                 if (st != Strategy.OffsetLine && !ownText) continue;
+                if (st == Strategy.OffsetLine && InRow(now)) continue;
                 var near = new HashSet<Conflict>();
                 _engine.Collect(now, gap, near);
                 int tries = 0;
@@ -144,6 +145,37 @@ namespace DimLayout.Core
                 }
             }
             return false; // 四種方法都不行: 保留現位置, 由呼叫者標記
+        }
+
+        /// <summary>平行而且在同一側的其他線性標註, 以及它的標註線比 d 更靠外多少。</summary>
+        private IEnumerable<(DimModel dim, double outer)> Beyond(DimModel d)
+        {
+            if (d.Kind != DimKind.Linear) yield break;
+            V2 n = d.Outward;
+            foreach (DimModel x in _engine.Scene.Dims)
+                if (x.Index != d.Index && x.Kind == DimKind.Linear && AlignPlanner.Parallel(x.Dir, d.Dir) && x.Outward.Dot(n) > 0)
+                    yield return (x, (x.LinePt - d.LinePt).Dot(n));
+        }
+        /// <summary>與其他標註首尾相接並在同一條線上: 單獨外移會把整排拆散, 所以不做, 剩下的重疊由呼叫者標記。</summary>
+        private bool InRow(DimModel d)
+        {
+            var (a, b) = ArrangePlanner.Span(d, d.Dir); double eps = 0.25 * d.TextHeight;
+            return Beyond(d).Any(x =>
+            {
+                if (Math.Abs(x.outer) > 0.05 * d.TextHeight) return false;
+                var (p, q) = ArrangePlanner.Span(x.dim, d.Dir);
+                return Math.Abs(a - q) <= eps || Math.Abs(b - p) <= eps;
+            });
+        }
+        /// <summary>標註線最多能外移多少而不越過更外排的標註(小尺寸應在總尺寸之內)。</summary>
+        private double Room(DimModel d)
+        {
+            var (a, b) = ArrangePlanner.Span(d, d.Dir); double eps = 0.25 * d.TextHeight;
+            return Beyond(d).Where(x =>
+            {
+                var (p, q) = ArrangePlanner.Span(x.dim, d.Dir);
+                return x.outer > 0.05 * d.TextHeight && Math.Min(b, q) - Math.Max(a, p) > eps && q - p >= b - a;
+            }).Select(x => x.outer).DefaultIfEmpty(double.MaxValue).Min();
         }
 
         private static bool HasSides(DimModel d) => d.HasText && (d.Kind == DimKind.Linear || d.Kind == DimKind.Angular);
@@ -259,9 +291,11 @@ namespace DimLayout.Core
                     ? new Move(t, 0, c0.Offset, slide)
                     : new Move(c0.Along, c0.Across, c0.Offset + t, c0.Mode);
                 // 座標標註只能向外延長引線; 標註線只能外移
+                double room = st == Strategy.OffsetLine ? Room(_engine.Scene.Dims[i]) + c0.Offset : double.MaxValue;
                 bool oneWay = st == Strategy.OffsetLine || o.Kind == DimKind.Ordinate;
                 for (double t = step; t <= max + step * 0.5; t += step)
                 {
+                    if (c0.Offset + t >= room) yield break;
                     foreach (double sign in oneWay ? new[] { 1.0 } : new[] { 1.0, -1.0 })
                     {
                         if (!Good(Make(sign * t))) continue;

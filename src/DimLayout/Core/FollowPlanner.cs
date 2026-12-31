@@ -64,7 +64,7 @@ namespace DimLayout.Core
                 foreach (GridItem it in _buf)
                 {
                     if (it.Owner == 1) { if ((it.Seg.A - p).Length <= _tol) return 2; }
-                    else if (r == 0 && Distance(it.Seg, p) <= _tol) r = 1;
+                    else if (r == 0 && Geo.Distance(it.Seg, p) <= _tol) r = 1;
                 }
                 return r;
             }
@@ -75,13 +75,6 @@ namespace DimLayout.Core
                 foreach (V2 p in d.Points) { int r = Rank(p + off); if (r == 0) return 0; sum += r; }
                 return sum;
             }
-        }
-
-        private static double Distance(Seg s, V2 p)
-        {
-            V2 v = s.B - s.A; double l = v.Dot(v);
-            double t = l < 1e-24 ? 0 : Math.Max(0, Math.Min(1, (p - s.A).Dot(v) / l));
-            return (s.A + v * t - p).Length;
         }
 
         // ---------------- 已知移動了多少 ----------------

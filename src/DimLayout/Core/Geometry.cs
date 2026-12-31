@@ -153,6 +153,14 @@ namespace DimLayout.Core
             return t > eps && t < la - eps && k > eps && k < lb - eps;
         }
 
+        /// <summary>點到線段的距離。</summary>
+        public static double Distance(Seg s, V2 p)
+        {
+            V2 v = s.B - s.A; double l = v.Dot(v);
+            double t = l < 1e-24 ? 0 : Math.Max(0, Math.Min(1, (p - s.A).Dot(v) / l));
+            return (s.A + v * t - p).Length;
+        }
+
         /// <summary>把圓弧離散成折線段。a0 到 a1 為弧度, 逆時針。</summary>
         public static IEnumerable<Seg> FlattenArc(V2 c, double r, double a0, double a1)
         {

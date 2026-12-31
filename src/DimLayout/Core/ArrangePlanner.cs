@@ -19,6 +19,7 @@ namespace DimLayout.Core
     /// 3. 目前共線且首尾相接的連續標註視為一個整體(鏈);
     /// 4. 按鏈內最大單個尺寸、再按總跨度從小到大放置, 與內側各排跨度重疊時放到更外一排;
     /// 5. 首排從圖形外邊界起算, 各排等距; 距離至少能容納兩排之間的文字;
+    /// 0. 標註線畫在圖形內部、又與另一側的標註首尾相接時, 先移到那一側(見 SideFixer);
     /// 6. 文字留在自己的標註線旁(見 RowText); 同排確實放不下時, 把該標註移到新的一排。
     /// </summary>
     public static class ArrangePlanner
@@ -61,7 +62,8 @@ namespace DimLayout.Core
             }
             var res = new ArrangeResult();
             var undo = new List<DimModel>();
-            foreach (List<DimModel> g in GroupByDirectionAndSide(dims))
+            var trial = new List<(List<DimModel> dims, ArrangeResult part, int before)>();
+            foreach (List<DimModel> g in GroupByDirectionAndSide(onlyBad ? dims : SideFixer.Fix(dims.ToList(), engine, checkCancel)))
             {
                 V2 u = AlignPlanner.Canonical(g[0].Dir), n = g[0].Outward;
                 foreach (List<DimModel> c in Clusters(g, u, n, s))
@@ -73,7 +75,8 @@ namespace DimLayout.Core
                     if (onlyBad && !unclear && !c.Any(d => bad.Contains(d.Index))) continue;
                     var part = new ArrangeResult();
                     PlanCluster(c, u, n, engine, s, part, onlyBad);
-                    // 先在索引中試放: 重疊沒有減少(原本就難以辨認的組和重新排距時: 反而增加)時不採用
+                    if (noWorse) { trial.Add((c.Select(d => engine.Scene.Dims[d.Index]).ToList(), part, CountConflicts(c, engine))); continue; }
+                    // 先在索引中試放: 重疊沒有減少(原本就難以辨認的組: 反而增加)時不採用
                     int before = CountConflicts(c, engine);
                     foreach (var (i, m) in part.Moves) engine.Replace(engine.Scene.Dims[i].Simulate(m));
                     int after = CountConflicts(c, engine);
@@ -84,6 +87,22 @@ namespace DimLayout.Core
                     }
                     else foreach (DimModel d in c) engine.Replace(d);
                 }
+            }
+            // 重新排距: 各側的標註會同時移動, 所以一起試放再判斷。單獨試放時, 會被其他側還沒移走的標註誤判為變差。
+            // 仍有重疊變多的組, 從增加最多的開始逐組放棄
+            foreach (var t in trial) foreach (var (i, m) in t.part.Moves) engine.Replace(engine.Scene.Dims[i].Simulate(m));
+            while (trial.Count > 0)
+            {
+                checkCancel?.Invoke();
+                var worst = trial.Select(t => (t, more: CountConflicts(t.dims, engine) - t.before)).OrderByDescending(x => x.more).First();
+                if (worst.more <= 0) break;
+                foreach (DimModel d in worst.t.dims) engine.Replace(d);
+                trial.Remove(worst.t);
+            }
+            foreach (var t in trial)
+            {
+                undo.AddRange(t.dims);
+                res.Moves.AddRange(t.part.Moves); res.Clusters++; res.Widened += t.part.Widened;
             }
             foreach (DimModel d in undo) engine.Replace(d);     // 規劃不改變場景
             return res;
@@ -187,7 +206,9 @@ namespace DimLayout.Core
                 if (outwardOnly) line = Math.Max(line, r.Max(i => i.Dim.LinePt.Dot(n)));
                 foreach (RowText.Item i in r)
                 {
-                    double off = line - i.Dim.LinePt.Dot(n), along = 0, across = 0;
+                    // 換側的標註在規劃中使用換側後的模型, 移動量則相對於它目前的位置和朝向
+                    DimModel at = engine.Scene.Dims[i.Dim.Index];
+                    double off = (line - at.LinePt.Dot(n)) * Math.Sign(at.Outward.Dot(n)), along = 0, across = 0;
                     if (slots.TryGetValue(i, out var t))
                     {
                         along = (t.Along - i.Along) * Math.Sign(i.Dim.Dir.Dot(u)); across = (t.Side - i.Side) * Math.Sign(i.Dim.Dir.Perp.Dot(n));
@@ -204,7 +225,8 @@ namespace DimLayout.Core
         }
 
         /// <summary>
-        /// 把方案寫入圖面。AutoCAD 實際生成的文字與方案相差較大時, 先改用自由移動再試, 仍不行時退回為只移動標註線。返回移動的標註數量。
+        /// 把方案寫入圖面。文字的移動不被 AutoCAD 接受(出錯, 或結果與方案相差較大)時, 依次改用自由移動、由 AutoCAD 重新擺放文字、
+        /// 只移動標註線。不論文字結果如何, 標註線都要到位, 否則整排會散開。返回移動的標註數量。
         /// </summary>
         public static int Execute(ArrangeResult plan, OverlapEngine engine, IMoveApplier ap, Action checkCancel = null)
         {
@@ -212,23 +234,24 @@ namespace DimLayout.Core
             foreach (var (i, m) in plan.Moves)
             {
                 checkCancel?.Invoke();
-                DimModel o = engine.Scene.Dims[i], real = ap.Apply(o, m);
-                if (real != null && !Matches(real, o.Simulate(m)))
+                DimModel o = engine.Scene.Dims[i];
+                DimModel Try(Move k, Func<DimModel, bool> good)
                 {
+                    DimModel g = ap.Apply(o, k);
+                    if (g == null || good(g)) return g;
                     ap.Reject();
-                    real = null;
+                    return null;
                 }
-                // 箭頭外側的文字按樣式移動(Keep)可能不被接受, 改用自由移動再試, 文字仍在同一側
-                if (real == null && m.MovesText && m.Mode == TextMode.Keep && o.Kind == DimKind.Linear)
+                bool InLine(DimModel g) => LineMatches(g, o.Simulate(m));
+                DimModel real = Try(m, g => Matches(g, o.Simulate(m)));
+                if (real == null && m.MovesText && o.Kind == DimKind.Linear)
                 {
-                    var free = new Move(m.Along, m.Across, m.Offset, TextMode.Free);
-                    real = ap.Apply(o, free);
-                    if (real != null && !Matches(real, o.Simulate(free))) { ap.Reject(); real = null; }
+                    if (m.Mode == TextMode.Keep) real = Try(new Move(m.Along, m.Across, m.Offset, TextMode.Free), g => Matches(g, o.Simulate(m)));
+                    // 原來離自己的箭頭很遠的文字, 至少應回到箭頭旁
+                    if (real == null && RowText.Strayed(RowText.Measure(o, o.Dir, o.Outward)))
+                        real = Try(new Move(0, 0, m.Offset, TextMode.Reset), g => InLine(g) && !RowText.Strayed(RowText.Measure(g, g.Dir, g.Outward)));
                 }
-                if (real == null)
-                {
-                    real = m.Offset == 0 ? null : ap.Apply(o, new Move(0, 0, m.Offset, TextMode.Keep));
-                }
+                if (real == null && m.Offset != 0) real = Try(new Move(0, 0, m.Offset, TextMode.Keep), InLine);
                 if (real == null) continue;
                 ap.Accept();
                 engine.Replace(real);
@@ -238,9 +261,11 @@ namespace DimLayout.Core
             return n;
         }
 
+        private static bool LineMatches(DimModel real, DimModel want) => Math.Abs((real.LinePt - want.LinePt).Dot(want.Outward)) < 0.1 * want.TextHeight;
+
         /// <summary>實際結果是否與預測相符: 標註線到位, 文字偏差不超過一個字高。</summary>
         internal static bool Matches(DimModel real, DimModel want) =>
-            Math.Abs((real.LinePt - want.LinePt).Dot(want.Outward)) < 0.1 * want.TextHeight
+            LineMatches(real, want)
             && (!real.HasText || (real.Text.C - want.Text.C).Length < want.TextHeight);
 
         /// <summary>共線且首尾相接的標註連成鏈。</summary>

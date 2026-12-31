@@ -85,7 +85,7 @@ namespace DimLayout.Cad
                 int tmove = m.Mode == TextMode.Free ? 2 : m.Mode == TextMode.Leader ? 1 : org.Tmove;
                 if (d.Dimtmove != tmove) d.Dimtmove = tmove;    // 僅為該標註的替代值, 不改標註樣式
 
-                if (!m.MovesText && org.DefaultText) d.UsingDefaultTextPosition = true;
+                if (m.Mode == TextMode.Reset || (!m.MovesText && org.DefaultText)) d.UsingDefaultTextPosition = true;
                 else { d.UsingDefaultTextPosition = false; d.TextPosition = Add(org.Text, shift); }
             });
         }
