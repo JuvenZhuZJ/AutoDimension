@@ -11,6 +11,7 @@ namespace DimLayout.Core
         public bool IsText;
         public Seg Seg;
         public Obb Obb;
+        public Obb[] Parts;         // 文字的實際輪廓; null 表示整個框
         public Box Box;
         internal int Stamp;
         internal List<long> Cells;  // 僅可刪除的圖元記錄所在格子
@@ -42,9 +43,9 @@ namespace DimLayout.Core
             var it = new GridItem { Owner = owner, Seg = s, Kind = kind, Box = s.Box };
             return Add(it, removable);
         }
-        public GridItem AddText(int owner, Obb o, bool removable)
+        public GridItem AddText(int owner, Obb o, bool removable, Obb[] parts = null)
         {
-            var it = new GridItem { Owner = owner, Obb = o, IsText = true, Box = o.Box };
+            var it = new GridItem { Owner = owner, Obb = o, Parts = parts, IsText = true, Box = o.Box };
             return Add(it, removable);
         }
 

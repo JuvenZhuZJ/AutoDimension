@@ -58,7 +58,7 @@ namespace DimLayout.Tests
             {
                 Obstacle o = full.Obstacles[i];
                 s.Obstacles.Add(new Obstacle());
-                l.Add(i, false, o.Segs.Select(x => x.Box).Concat(o.Texts.Select(x => x.Box)).Aggregate((a, b) => a.Union(b)));
+                l.Add(i, false, o.Segs.Select(x => x.Box).Concat(o.Texts.Select(x => x.Box.Box)).Aggregate((a, b) => a.Union(b)));
             }
             var e = new OverlapEngine(s, l);
             if (region != null) e.Load(region.Value);

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.Geometry;
 using DimLayout.Core;
@@ -12,11 +13,12 @@ namespace DimLayout.Cad
         internal sealed class Shape
         {
             public readonly List<Seg> Segs = new List<Seg>();
-            public readonly List<Obb> Texts = new List<Obb>();
+            public readonly List<TextArea> Texts = new List<TextArea>();
             /// <summary>標註可能量到的特徵點: 端點、頂點、圓心、象限點。</summary>
             public readonly List<V2> Marks = new List<V2>();
         }
 
+        private readonly TextColumns _columns = new TextColumns();
         private readonly Func<Transaction> _tr;
         private readonly Func<ObjectId, bool> _layerHidden;
         private readonly Dictionary<ObjectId, Shape> _blocks = new Dictionary<ObjectId, Shape>();
@@ -31,7 +33,7 @@ namespace DimLayout.Cad
         {
             switch (e)
             {
-                case MText mt: if (TryMText(mt, out Obb mb)) s.Texts.Add(mb); break;
+                case MText mt: if (TryMText(mt, out Obb mb)) s.Texts.Add(new TextArea(mb, TextShape.Place(mb, _columns.Of(mt, mb), 0))); break;
                 case AttributeDefinition ad when !ad.Constant || ad.Invisible: break; // 塊定義中的屬性不顯示
                 case DBText t: if (TryDBText(t, out Obb tb)) s.Texts.Add(tb); break;
                 case Table tab: s.Texts.Add(ExtentsBox(tab)); break;     // Table 派生自 BlockReference, 必須先判斷
@@ -85,7 +87,7 @@ namespace DimLayout.Cad
         }
 
         /// <summary>單行文字: 在記憶體副本上轉平, 取外框後再轉回原角度。</summary>
-        private static bool TryDBText(DBText t, out Obb box)
+        internal static bool TryDBText(DBText t, out Obb box)
         {
             box = default;
             if (string.IsNullOrWhiteSpace(t.TextString)) return false;
@@ -242,7 +244,7 @@ namespace DimLayout.Cad
                     // 陣列間距沿塊的旋轉方向, 不受比例影響
                     V2 off = new V2(c * dx, r * dy).Rotate(br.Rotation);
                     foreach (Seg g in def.Segs) s.Segs.Add(new Seg(Tx(m, g.A) + off, Tx(m, g.B) + off));
-                    foreach (Obb o in def.Texts) s.Texts.Add(Tx(m, o).Move(off));
+                    foreach (TextArea o in def.Texts) s.Texts.Add(new TextArea(Tx(m, o.Box).Move(off), o.Parts?.Select(p => Tx(m, p).Move(off)).ToArray()));
                     foreach (V2 p in def.Marks) s.Marks.Add(Tx(m, p) + off);
                 }
             foreach (ObjectId id in br.AttributeCollection)

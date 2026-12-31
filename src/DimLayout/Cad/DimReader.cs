@@ -11,6 +11,7 @@ namespace DimLayout.Cad
     {
         private readonly LayoutSettings _set;
         private readonly double _annoFactor;
+        private readonly TextColumns _columns = new TextColumns();
 
         public DimReader(Database db, LayoutSettings set)
         {
@@ -51,6 +52,7 @@ namespace DimLayout.Cad
                     // 一般只有一個文字物件; 若有多個, 取面積最大的
                     if (m.HasText && o.HW * o.HH <= m.Text.HW * m.Text.HH) continue;
                     m.Text = o; m.HasText = true;
+                    m.TextColumns = d.Dimgap < 0 ? null : _columns.Of(mt, o);     // DIMGAP 為負時畫有邊框, 角落不是空白
                     if (mt.TextHeight > 1e-9) m.TextHeight = mt.TextHeight;
                 }
                 else if (e is Line ln) lines.Add(new Seg(GeometryReader.To2(ln.StartPoint), GeometryReader.To2(ln.EndPoint)));

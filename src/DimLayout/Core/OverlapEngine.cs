@@ -49,7 +49,7 @@ namespace DimLayout.Core
         private void InsertStatic(int i)
         {
             foreach (Seg s in Scene.Obstacles[i].Segs) _static.AddSegment(i, s, LineKind.Tail, false);
-            foreach (Obb o in Scene.Obstacles[i].Texts) _static.AddText(i, o, false);
+            foreach (TextArea o in Scene.Obstacles[i].Texts) _static.AddText(i, o.Box, false, o.Parts);
         }
 
         /// <summary>確保範圍內的圖元都已讀取。每次查詢索引之前都必須呼叫。</summary>
@@ -63,10 +63,29 @@ namespace DimLayout.Core
             }
         }
 
+        private const double Touch = 0.05;      // 收縮量與字高之比
+        private static Obb[] RealText(DimModel d) => TextShape.Place(d.Text, d.TextColumns, Touch * d.TextHeight);
+
+        /// <summary>文字框相交之後, 再看實際輪廓是否相交。a、b 為 null 時表示整個框。</summary>
+        private static bool Real(in Obb ta, Obb[] a, in Obb tb, Obb[] b)
+        {
+            if (a == null && b == null) return true;
+            foreach (Obb x in a ?? new[] { ta })
+                foreach (Obb y in b ?? new[] { tb })
+                    if (Geo.Overlap(x, y)) return true;
+            return false;
+        }
+        private static bool Real(Obb[] a, in Seg s)
+        {
+            if (a == null) return true;
+            foreach (Obb x in a) if (Geo.Overlap(x, s)) return true;
+            return false;
+        }
+
         private void Insert(DimModel d)
         {
             var list = new List<GridItem>();
-            if (d.HasText) list.Add(_dims.AddText(d.Index, d.Text, true));
+            if (d.HasText) list.Add(_dims.AddText(d.Index, d.Text, true, RealText(d)));
             foreach (DimSeg s in d.Lines) list.Add(_dims.AddSegment(d.Index, s.Seg, s.Kind, true));
             _items[d.Index] = list;
         }
@@ -85,7 +104,8 @@ namespace DimLayout.Core
         /// <summary>
         /// 求標註 g(可以是假想位置)與其他物件的全部重疊。
         /// gap 為 null: 偵測真實重疊, 文字框收縮 5% 字高以忽略僅僅相切的情況;
-        /// gap 有值: 文字框外擴 gap, 用來檢查候選位置是否留夠間隙。
+        /// 並且只計字元的實際輪廓, 不計堆疊分數旁邊的空白角落;
+        /// gap 有值: 整個文字框外擴 gap, 用來檢查候選位置是否留夠間隙。
         /// accept 返回 false 時立即停止並返回 false。
         /// </summary>
         public bool Collect(DimModel g, double? gap, HashSet<Conflict> result, Func<Conflict, bool> accept = null)
@@ -96,14 +116,15 @@ namespace DimLayout.Core
                 result.Add(c);
                 return true;
             }
-            double Grow(DimModel d) => gap ?? -0.05 * d.TextHeight;
+            double Grow(DimModel d) => gap ?? -Touch * d.TextHeight;
 
             if (g.HasText)
             {
                 Obb t = g.Text.Inflate(Grow(g));
+                Obb[] tp = gap == null ? RealText(g) : null;
                 Box tb = t.Box;
                 foreach (DimSeg s in g.Lines)       // 自己的尺寸界線
-                    if (s.Kind == LineKind.ExtLine && Geo.Overlap(t, s.Seg)
+                    if (s.Kind == LineKind.ExtLine && Geo.Overlap(t, s.Seg) && Real(tp, s.Seg)
                         && !Add(new Conflict(ConflictKind.TextLine, g.Index, g.Index))) return false;
 
                 Load(tb);
@@ -115,14 +136,14 @@ namespace DimLayout.Core
                     {
                         // 兩邊都收縮/只外擴一側, 與下面"線對別人文字"的處理一致
                         Obb o = gap == null ? it.Obb.Inflate(Grow(Scene.Dims[it.Owner])) : it.Obb;
-                        if (Geo.Overlap(t, o) && !Add(Pair(ConflictKind.TextText, g.Index, it.Owner))) return false;
+                        if (Geo.Overlap(t, o) && Real(t, tp, o, gap == null ? it.Parts : null) && !Add(Pair(ConflictKind.TextText, g.Index, it.Owner))) return false;
                     }
-                    else if (Geo.Overlap(t, it.Seg) && !Add(new Conflict(ConflictKind.TextLine, g.Index, it.Owner)))
+                    else if (Geo.Overlap(t, it.Seg) && Real(tp, it.Seg) && !Add(new Conflict(ConflictKind.TextLine, g.Index, it.Owner)))
                         return false;
                 }
                 _static.Query(tb, _buf);
                 foreach (GridItem it in _buf)
-                    if ((it.IsText ? Geo.Overlap(t, it.Obb) : Geo.Overlap(t, it.Seg))
+                    if ((it.IsText ? Geo.Overlap(t, it.Obb) && Real(t, tp, it.Obb, gap == null ? it.Parts : null) : Geo.Overlap(t, it.Seg) && Real(tp, it.Seg))
                         && !Add(new Conflict(ConflictKind.TextGraphic, g.Index, it.Owner))) return false;
             }
 
@@ -140,7 +161,7 @@ namespace DimLayout.Core
                     if (it.Owner == g.Index) continue;
                     if (it.IsText)
                     {
-                        if (Geo.Overlap(it.Obb.Inflate(Grow(Scene.Dims[it.Owner])), s.Seg)
+                        if (Geo.Overlap(it.Obb.Inflate(Grow(Scene.Dims[it.Owner])), s.Seg) && (gap != null || Real(it.Parts, s.Seg))
                             && !Add(new Conflict(ConflictKind.TextLine, it.Owner, g.Index))) return false;
                     }
                     else if (s.Kind == LineKind.DimLine && it.Kind == LineKind.DimLine

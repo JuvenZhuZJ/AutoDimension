@@ -49,6 +49,8 @@ namespace DimLayout.Core
         public double TextHeight = 1;   // 字高(圖形單位)
         public bool HasText;
         public Obb Text;
+        /// <summary>文字的實際輪廓, 相對 Text 的中心和方向(見 TextShape); null 表示整個框。</summary>
+        public Box[] TextColumns;
         public List<DimSeg> Lines = new List<DimSeg>();
 
         public TextPlace TextPlace;     // 樣式規定的文字位置
@@ -178,6 +180,14 @@ namespace DimLayout.Core
         }
     }
 
+    /// <summary>障礙物中的文字: 整個框, 以及實際輪廓(null 表示整個框)。</summary>
+    public readonly struct TextArea
+    {
+        public readonly Obb Box; public readonly Obb[] Parts;
+        public TextArea(Obb box, Obb[] parts) { Box = box; Parts = parts; }
+        public static implicit operator TextArea(Obb box) => new TextArea(box, null);
+    }
+
     /// <summary>障礙物: 圖形、獨立文字、引線。</summary>
     public sealed class Obstacle
     {
@@ -185,7 +195,7 @@ namespace DimLayout.Core
         /// <summary>文字、引線等註釋類; 求圖形外邊界時忽略。</summary>
         public bool IsAnnotation;
         public List<Seg> Segs = new List<Seg>();
-        public List<Obb> Texts = new List<Obb>();
+        public List<TextArea> Texts = new List<TextArea>();
     }
 
     public sealed class Scene
