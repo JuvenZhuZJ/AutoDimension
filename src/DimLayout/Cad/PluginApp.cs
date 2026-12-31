@@ -17,14 +17,18 @@ namespace DimLayout.Cad
             AcApp.DocumentManager.DocumentToBeDestroyed += OnLeave;
             try { ApplyWatch(LayoutSettings.Load()); }
             catch (System.Exception ex) { System.Diagnostics.Trace.WriteLine(ex); }
+            try { ApplyRibbon(LayoutSettings.Load()); }
+            catch (System.Exception ex) { System.Diagnostics.Trace.WriteLine(ex); }
             // 更新檢查出任何問題都不能妨礙外掛載入
             try { Commands.UpdateCommand.OnStartup(); }
             catch (System.Exception ex) { System.Diagnostics.Trace.WriteLine(ex); }
         }
-        /// <summary>設定儲存後呼叫, 使自動重排的開關立即生效。</summary>
-        internal static void OnSettingsChanged(LayoutSettings s) => ApplyWatch(s);
+        /// <summary>設定儲存後呼叫, 使自動重排的開關和功能區的語言立即生效。</summary>
+        internal static void OnSettingsChanged(LayoutSettings s) { ApplyWatch(s); ApplyRibbon(s); }
         /// <summary>由第 5 階段的 LayoutWatcher 實作; 只編譯前幾階段時, 呼叫會被編譯器移除。</summary>
         static partial void ApplyWatch(LayoutSettings s);
+        /// <summary>由第 5 階段的 RibbonHost 實作。</summary>
+        static partial void ApplyRibbon(LayoutSettings s);
         public void Terminate() { }
         private static void OnLeave(object sender, DocumentCollectionEventArgs e) => Highlighter.Clear();
     }
