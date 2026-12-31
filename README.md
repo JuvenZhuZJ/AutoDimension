@@ -161,15 +161,7 @@ C:\Users\使用者名稱\AppData\Roaming\Autodesk\ApplicationPlugins\DimLayout.b
 - 用 `NETLOAD` 手動載入時只提示有新版本, 不會安裝。
 - 新版本有問題時: 關閉 AutoCAD, 在 bundle 資料夾中用 `PackageContents.xml.bak` 覆蓋 `PackageContents.xml`, 退回上一版; 並在 `DLSET` 中關閉自動更新, 否則會再次升級。
 
-**發布新版本:** 加大 `Directory.Build.props` 中的 `Version`, 合併後推送同名標籤(如 `v1.0.1`)。`.github/workflows/release.yml` 會測試、編譯並發布; 平時推送分支只測試、編譯和試裝, 不發布。
-
-```bash
-git tag v1.0.1
-```
-
-```bash
-git push origin v1.0.1
-```
+**發布新版本(1.3.0 以後):** 加大 `Directory.Build.props` 中的 `Version` 並推送, 此時只測試、編譯和試裝。程式碼核對過後, 再單獨推送一次提交, 只把 `.github/approved-release` 的內容改為該版本的完整提交編號, `.github/workflows/release.yml` 就會從那個提交編譯並發布。推送標籤、其他程式碼, 或核准後又夾帶別的改動, 都不會發布。
 
 **安全說明:** 清單中的 SHA-256 只能發現下載損壞, 不能防止更新來源本身被篡改。凡是能在儲存庫發布 Release 的人, 都能讓所有已安裝的電腦執行新程式碼, 請控制儲存庫寫入權限。需要更強保護時應給 DLL 做程式碼簽名。
 
