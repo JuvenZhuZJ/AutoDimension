@@ -7,7 +7,7 @@ using Xunit.Abstractions;
 
 namespace DimLayout.Tests
 {
-    /// <summary>依使用者在 AutoCAD 2027 中的失敗案例重建: 14x8 英寸的小板, 字高約為板高的四分之一, 帶堆疊分數。</summary>
+    /// <summary>小板配大字的虛構案例(英制, 帶堆疊分數): 字高與板的尺寸相比很大, 按標註比例換算的距離不夠用。尺寸均為隨意設定。</summary>
     public class PlateTests
     {
         private readonly ITestOutputHelper _out;
@@ -39,21 +39,21 @@ namespace DimLayout.Tests
             var o = new Obstacle { Label = "INSERT" };
             void L(double x0, double y0, double x1, double y1) => o.Segs.Add(new Seg(new V2(x0, y0), new V2(x1, y1)));
             void R(double x0, double y0, double x1, double y1) { L(x0, y0, x1, y0); L(x1, y0, x1, y1); L(x1, y1, x0, y1); L(x0, y1, x0, y0); }
-            R(0, 0, 14, 8); R(5.5, 4.5, 8.5, 7.5);
-            foreach (double x in new[] { 1.0, 4, 10, 13 }) foreach (double y in new[] { 1.0, 7 }) R(x - .25, y - .25, x + .25, y + .25);
+            R(0, 0, 16, 9); R(6, 5, 9, 8);
+            foreach (double x in new[] { 1.5, 5, 11, 14.5 }) foreach (double y in new[] { 1.5, 7.5 }) R(x - .25, y - .25, x + .25, y + .25);
             s.Obstacles.Add(o);
             // 下方: 一排帶分數的連續尺寸, 加總尺寸
-            Dim(s, 0, 1, false, -1, 0, 1.2, false, scale); Dim(s, 1, 6.0625, false, -1, 0, 2.6, true, scale);
-            Dim(s, 6.0625, 9.125, false, -1, 0, 2.6, true, scale); Dim(s, 9.125, 13, false, -1, 0, 2.6, true, scale);
-            Dim(s, 13, 14, false, -1, 0, 1.2, false, scale); Dim(s, 0, 14, false, -4, 0, 3, false, scale);
+            Dim(s, 0, 1.5, false, -1, 0, 1.2, false, scale); Dim(s, 1.5, 6.375, false, -1, 0, 2.6, true, scale);
+            Dim(s, 6.375, 10.25, false, -1, 0, 2.6, true, scale); Dim(s, 10.25, 14.5, false, -1, 0, 2.6, true, scale);
+            Dim(s, 14.5, 16, false, -1, 0, 1.2, false, scale); Dim(s, 0, 16, false, -4, 0, 3, false, scale);
             // 上方
-            Dim(s, 1, 4, false, 9.5, 8, 1.2, false, scale); Dim(s, 4, 10, false, 9.5, 8, 1.2, false, scale);
-            Dim(s, 10, 13, false, 9.5, 8, 1.2, false, scale); Dim(s, 13, 14, false, 9.5, 8, 1.2, false, scale);
+            Dim(s, 1.5, 5, false, 10.5, 9, 1.2, false, scale); Dim(s, 5, 11, false, 10.5, 9, 1.2, false, scale);
+            Dim(s, 11, 14.5, false, 10.5, 9, 1.2, false, scale); Dim(s, 14.5, 16, false, 10.5, 9, 1.2, false, scale);
             // 左側和右側
-            Dim(s, 0, 1, true, -1.5, 0, 1.2, false, scale); Dim(s, 1, 7, true, -1.5, 0, 1.2, false, scale);
-            Dim(s, 7, 8, true, -1.5, 0, 1.2, false, scale); Dim(s, 0, 8, true, -4, 0, 1.2, false, scale);
-            Dim(s, 0, 4.1875, true, 15.5, 14, 2.9, true, scale); Dim(s, 4.1875, 8, true, 15.5, 14, 2.9, true, scale);
-            Dim(s, 0, 8, true, 18, 14, 1.2, false, scale);
+            Dim(s, 0, 1.5, true, -1.5, 0, 1.2, false, scale); Dim(s, 1.5, 7.5, true, -1.5, 0, 1.2, false, scale);
+            Dim(s, 7.5, 9, true, -1.5, 0, 1.2, false, scale); Dim(s, 0, 9, true, -4, 0, 1.2, false, scale);
+            Dim(s, 0, 4.625, true, 17.5, 16, 2.9, true, scale); Dim(s, 4.625, 9, true, 17.5, 16, 2.9, true, scale);
+            Dim(s, 0, 9, true, 20, 16, 1.2, false, scale);
             return s;
         }
 
@@ -70,7 +70,7 @@ namespace DimLayout.Tests
             return (before, r, s);
         }
 
-        /// <summary>比例與字高不相稱時無法完全避開(使用者案例的成因), 但部分改善仍應減少重疊。</summary>
+        /// <summary>比例與字高不相稱時無法完全避開, 但部分改善仍應減少重疊。</summary>
         [Fact]
         public void TinyScale_CannotClearButImproves()
         {
