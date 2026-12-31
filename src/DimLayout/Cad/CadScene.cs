@@ -17,7 +17,10 @@ namespace DimLayout.Cad
         public int Selected, Locked, Unsupported, Hidden, Unreadable;
         public SortedDictionary<string, int> Ignored;
 
-        public static CadScene Build(Transaction tr, Database db, ICollection<ObjectId> selection, LayoutSettings set, Action tick)
+        /// <param name="selection">選中的標註; null 表示目前空間的全部標註。</param>
+        /// <param name="focus">可選: 讀完標註後呼叫, 可縮小處理對象, 並返回需要讀取障礙物的範圍。</param>
+        public static CadScene Build(Transaction tr, Database db, ICollection<ObjectId> selection, LayoutSettings set, Action tick,
+                                     Func<CadScene, Box> focus = null)
         {
             var cs = new CadScene { Reader = new DimReader(db, set) };
             var layers = new Dictionary<ObjectId, (bool hidden, bool locked, bool obstacle)>();
@@ -29,14 +32,15 @@ namespace DimLayout.Cad
             }
             bool LayerHidden(ObjectId id) => layers.TryGetValue(id, out var l) && l.hidden;
             var geo = new GeometryReader(tr, LayerHidden);
-            var picked = new HashSet<ObjectId>(selection);
+            var picked = selection == null ? null : new HashSet<ObjectId>(selection);
+            var rest = new List<Entity>();
 
             var space = (BlockTableRecord)tr.GetObject(db.CurrentSpaceId, OpenMode.ForRead);
             foreach (ObjectId id in space)
             {
                 tick();
                 if (!(tr.GetObject(id, OpenMode.ForRead) is Entity e)) continue;
-                bool isPicked = picked.Contains(id);
+                bool isPicked = picked == null ? e is Dimension : picked.Contains(id);
                 if (isPicked) cs.Selected++;    // 全選可能包含其他配置的標註, 只統計目前空間
                 if (!e.Visible || LayerHidden(e.LayerId)) { if (isPicked) cs.Hidden++; continue; }
                 layers.TryGetValue(e.LayerId, out var lay);
@@ -56,7 +60,14 @@ namespace DimLayout.Cad
                     cs.Scene.Dims.Add(m); cs.Ids.Add(id);
                     continue;
                 }
-                if (!lay.obstacle) continue;
+                if (lay.obstacle) rest.Add(e);
+            }
+
+            Box? region = focus?.Invoke(cs);
+            foreach (Entity e in rest)
+            {
+                tick();
+                if (region != null && !InRegion(e, region.Value)) continue;
                 var shape = new GeometryReader.Shape();
                 geo.ReadSafe(e, shape);
                 if (shape.Segs.Count + shape.Texts.Count == 0) continue;
@@ -70,6 +81,12 @@ namespace DimLayout.Cad
             cs.Ignored = geo.Ignored;
             cs.Engine = new OverlapEngine(cs.Scene);
             return cs;
+        }
+
+        private static bool InRegion(Entity e, Box region)
+        {
+            try { return GeometryReader.ExtentsBox(e).Box.Intersects(region); }
+            catch (Autodesk.AutoCAD.Runtime.Exception) { return true; } // 沒有範圍的物件交給後續步驟判斷
         }
 
         public IEnumerable<DimModel> Movable => Scene.Dims.Where(d => d.Movable);

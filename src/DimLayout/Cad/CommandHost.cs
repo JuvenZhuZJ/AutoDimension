@@ -50,7 +50,9 @@ namespace DimLayout.Cad
         /// <param name="prompt">選擇後、交易開始前的附加提示; 返回 false 表示使用者取消。</param>
         /// <param name="body">命令主體。</param>
         /// <param name="after">交易結束後的互動(如瀏覽重疊處)。</param>
-        public static void Run(string name, bool modifies, Func<Session, bool> prompt, Action<Session> body, Action<Session> after = null)
+        /// <param name="build">自訂場景的讀取方式; 給定時不提示選擇。</param>
+        public static void Run(string name, bool modifies, Func<Session, bool> prompt, Action<Session> body, Action<Session> after = null,
+                               Func<Session, CadScene> build = null)
         {
             Document doc = AcApp.DocumentManager.MdiActiveDocument;
             if (doc == null) return;
@@ -60,15 +62,15 @@ namespace DimLayout.Cad
                 Highlighter.Clear();
                 s.Set = LayoutSettings.Load();
                 Lang.Use(s.Set.Language);
-                s.Selection = Select(s.Ed);
-                if (s.Selection == null || (prompt != null && !prompt(s))) { s.Print(Lang.T("已取消。", "已取消。", "Cancelled.")); return; }
+                if (build == null) s.Selection = Select(s.Ed);
+                if ((build == null && s.Selection == null) || (prompt != null && !prompt(s))) { s.Print(Lang.T("已取消。", "已取消。", "Cancelled.")); return; }
 
                 using (doc.LockDocument())
                 using (Transaction tr = s.Db.TransactionManager.StartTransaction())
                 {
                     s.Tr = tr;
-                    s.Scene = CadScene.Build(tr, s.Db, s.Selection, s.Set, s.Tick);
-                    s.PrintSkipped();
+                    s.Scene = build != null ? build(s) : CadScene.Build(tr, s.Db, s.Selection, s.Set, s.Tick);
+                    if (build == null) s.PrintSkipped();
                     body(s);
                     if (modifies) tr.Commit(); else tr.Abort();
                 }

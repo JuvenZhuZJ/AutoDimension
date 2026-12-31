@@ -62,6 +62,10 @@ namespace DimLayout.Core
             return res;
         }
 
+        /// <summary>全部標註組(方向、側、視圖都相同的標註)。</summary>
+        public static IEnumerable<List<DimModel>> AllClusters(IEnumerable<DimModel> dims, LayoutSettings s) =>
+            GroupByDirectionAndSide(dims).SelectMany(g => Clusters(g, AlignPlanner.Canonical(g[0].Dir), g[0].Outward, s));
+
         private static List<List<DimModel>> Clusters(List<DimModel> g, V2 u, V2 n, LayoutSettings s)
         {
             int count = g.Count;

@@ -18,6 +18,7 @@ namespace DimLayout.Commands
         private readonly TextBox _source = new TextBox { Dock = DockStyle.Fill };
         private readonly ComboBox _lang = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
         private static readonly string[] Codes = { Lang.Auto, Lang.Hant, Lang.Hans, Lang.En };
+        private readonly ComboBox _watch = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
         private bool _syncing;
         public LayoutSettings Result { get; private set; }
 
@@ -27,7 +28,7 @@ namespace DimLayout.Commands
             AutoScaleMode = AutoScaleMode.Font;
             StartPosition = FormStartPosition.CenterParent;
             MinimizeBox = MaximizeBox = false;
-            ClientSize = new Size(480, 660); MinimumSize = new Size(440, 560);
+            ClientSize = new Size(480, 690); MinimumSize = new Size(440, 560);
 
             var t = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(10) };
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 65));
@@ -42,7 +43,10 @@ namespace DimLayout.Commands
             _scale = Num(t, Lang.T("強制標註比例(0 = 自動取 DIMSCALE)", "强制标注比例(0 = 自动取 DIMSCALE)", "Force dimension scale (0 = use DIMSCALE)"), s.ScaleOverride, 0, 1000000, 3);
 
             _lang.Items.AddRange(new object[] { "Auto / 自動 / 自动", "繁體中文", "简体中文", "English" });
+            _watch.Items.AddRange(new object[] { Lang.T("關閉", "关闭", "Off"), Lang.T("只避讓重疊", "只避让重叠", "Avoid overlaps"),
+                Lang.T("整理並避讓", "整理并避让", "Arrange and avoid") });
             PutLang(s);
+            Row(t, Lang.T("圖面改動後自動重排標註", "图纸改动后自动重排标注", "Re-layout after drawing changes"), _watch);
             Row(t, Lang.T("介面語言", "界面语言", "Language"), _lang);
 
             Wide(t, new Label { AutoSize = true, Text = Lang.T("參與避讓的圖層(逗號分隔, 支援 * ?, ~ 表示排除):", "参与避让的图层(逗号分隔, 支持 * ?, ~ 表示排除):", "Obstacle layers (comma separated, * ? wildcards, ~ excludes):") }, SizeType.AutoSize, 0);
@@ -84,7 +88,11 @@ namespace DimLayout.Commands
             t.Controls.Add(new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left }, 0, r);
             t.Controls.Add(c, 1, r);
         }
-        private void PutLang(LayoutSettings s) => _lang.SelectedIndex = Math.Max(0, Array.IndexOf(Codes, s.Language));
+        private void PutLang(LayoutSettings s)
+        {
+            _lang.SelectedIndex = Math.Max(0, Array.IndexOf(Codes, s.Language));
+            _watch.SelectedIndex = (int)s.AutoLayout;   // 選項順序與 AutoLayoutMode 相同
+        }
         private static void Put(NumericUpDown n, double v) =>
             n.Value = Math.Max(n.Minimum, Math.Min(n.Maximum, (decimal)v));
 
@@ -125,7 +133,7 @@ namespace DimLayout.Commands
                 TextGap = (double)_gap.Value, FirstRow = (double)_first.Value, RowSpacing = (double)_row.Value,
                 MaxMove = (double)_max.Value, MaxIterations = (int)_iter.Value, ScaleOverride = (double)_scale.Value,
                 ObstacleLayers = _layers.Text.Trim(),
-                Language = Codes[_lang.SelectedIndex], AutoUpdate = _auto.Checked, UpdateSource = _source.Text.Trim()
+                Language = Codes[_lang.SelectedIndex], AutoLayout = (AutoLayoutMode)_watch.SelectedIndex, AutoUpdate = _auto.Checked, UpdateSource = _source.Text.Trim()
             };
             string err = s.Validate();
             if (err != null) { MessageBox.Show(this, err, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }

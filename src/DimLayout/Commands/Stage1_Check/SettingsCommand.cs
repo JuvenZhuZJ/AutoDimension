@@ -35,6 +35,7 @@ namespace DimLayout.Commands
                     if (AcApp.ShowModalDialog(f) != System.Windows.Forms.DialogResult.OK) return;
                     f.Result.Save();
                     Lang.Use(f.Result.Language);
+                    Cad.PluginApp.OnSettingsChanged(f.Result);
                     doc.Editor.WriteMessage(Lang.T("\n設定已儲存: ", "\n设置已保存: ", "\nSettings saved: ") + LayoutSettings.DefaultPath);
                 }
             }
