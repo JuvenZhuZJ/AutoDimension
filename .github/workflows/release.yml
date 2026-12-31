@@ -12,6 +12,8 @@ on:
   push:
     branches: ["**"]
     tags: ["v*"]
+concurrency:
+  group: ${{ github.event_name }}-${{ github.ref }}
 permissions:
   contents: read
 jobs:
@@ -20,11 +22,12 @@ jobs:
     permissions:
       contents: write   # 只有最後的發布步驟使用
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ inputs.commit || github.sha }}
+          fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: |
             8.0.x
@@ -58,7 +61,13 @@ jobs:
           if ($env:GITHUB_EVENT_NAME -eq "workflow_dispatch") {
             # 必須是完整的提交編號, 確保發布的正是核准過的內容
             if ($env:COMMIT -cne $head) { throw "Not a full commit id, or not the checked-out commit: $env:COMMIT" }
+            # GitHub 不允許自動流程把標籤放在工作流程檔案與目前不同的提交上(403)。
+            # 因此檔案仍由核准的提交編譯, 標籤放在目前提交, 並先確認兩者除本檔案外完全相同。
+            git diff --quiet $head $env:GITHUB_SHA -- . ":(exclude).github/workflows/release.yml"
+            if ($LASTEXITCODE -ne 0) { throw "The branch contains changes that are not in the approved commit $head" }
           } elseif ("v$v" -ne $env:GITHUB_REF_NAME) { throw "標籤 $env:GITHUB_REF_NAME 與 Directory.Build.props 中的版本 $v 不一致" }
-          gh release create "v$v" dist/update.xml "dist/DimLayout-$v.zip" "dist/DimLayout-Setup-$v.exe" dist/DimLayout-bundle.zip --target $head --latest --title "DimLayout $v" --generate-notes
+          gh release view "v$v" *> $null
+          if ($LASTEXITCODE -eq 0) { "DimLayout $v is already published" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY; exit 0 }
+          gh release create "v$v" dist/update.xml "dist/DimLayout-$v.zip" "dist/DimLayout-Setup-$v.exe" dist/DimLayout-bundle.zip --target $env:GITHUB_SHA --latest --title "DimLayout $v" --generate-notes
           if ($LASTEXITCODE -ne 0) { exit 1 }
           "Published DimLayout $v from $head" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
